@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sionna-bridge"
+version = "0.1.0"
+description = "NVIDIA Sionna wireless channel simulator and split-AI bridge for PithRoute"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+# Full GPU / NVIDIA Sionna stack (recommended on Google Colab+ / RTX GPU)
+sionna = [
+    "numpy>=1.26",
+    "tensorflow>=2.16",
+    "sionna>=0.19",
+]
+dev = [
+    "pytest>=8.0",
+    "maturin>=1.7",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["sionna_bridge*"]

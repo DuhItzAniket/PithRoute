@@ -1,0 +1,20 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Experiment outputs & local artifacts
+*.csv
+*.engine
+*.onnx
+.DS_Store

@@ -1,0 +1,38 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/pith-protocol",
+    "crates/pare-upf",
+    "crates/gist-upf",
+    "crates/pith-eval",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+bytes = "1.9"
+zerocopy = { version = "0.8", features = ["derive"] }
+thiserror = "2.0"
+tokio = { version = "1.42", features = ["full"] }
+dashmap = "6.1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+rand = "0.8"
+rand_chacha = "0.3"
+criterion = { version = "0.5", features = ["html_reports"] }
+half = "2.4"
+pyo3 = { version = "0.23", features = ["auto-initialize"] }
+clap = { version = "4.5", features = ["derive"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+
+[profile.bench]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

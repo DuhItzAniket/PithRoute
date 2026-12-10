@@ -1,0 +1,28 @@
+[package]
+name = "gist-upf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Lock-free async Rust Semantic 6G User Plane Function (UPF) and edge router"
+
+[features]
+default = []
+sionna-pyo3 = ["dep:pyo3"]
+
+[dependencies]
+bytes.workspace = true
+clap.workspace = true
+dashmap.workspace = true
+pare-upf = { path = "../pare-upf" }
+pith-protocol = { path = "../pith-protocol" }
+pyo3 = { workspace = true, optional = true }
+rand.workspace = true
+rand_chacha.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+zerocopy.workspace = true
+
+[dev-dependencies]
+half.workspace = true

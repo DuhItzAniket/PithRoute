@@ -1,0 +1,10 @@
+[package]
+name = "pith-protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Zero-copy wire format, bitmask utilities, and telemetry structs for PithRoute Semantic PDUs"
+
+[dependencies]
+thiserror.workspace = true
+zerocopy.workspace = true

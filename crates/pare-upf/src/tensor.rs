@@ -150,8 +150,8 @@ fn sum_sq_f32_le(bytes: &[u8]) -> f32 {
     let mut acc2 = 0.0f32;
     let mut acc3 = 0.0f32;
 
-    let mut chunks = bytes.chunks_exact(16);
-    for chunk in &mut chunks {
+    let (chunks, remainder) = bytes.as_chunks::<16>();
+    for chunk in chunks {
         let v0 = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
         let v1 = f32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]);
         let v2 = f32::from_le_bytes([chunk[8], chunk[9], chunk[10], chunk[11]]);
@@ -162,8 +162,8 @@ fn sum_sq_f32_le(bytes: &[u8]) -> f32 {
         acc3 += v3 * v3;
     }
 
-    for tail in chunks.remainder().chunks_exact(4) {
-        let v = f32::from_le_bytes([tail[0], tail[1], tail[2], tail[3]]);
+    for &tail in remainder.as_chunks::<4>().0 {
+        let v = f32::from_le_bytes(tail);
         acc0 += v * v;
     }
 
@@ -191,8 +191,8 @@ fn sum_sq_f16_le(bytes: &[u8], lut: &[f32; 32768]) -> f32 {
     let mut acc2 = 0.0f32;
     let mut acc3 = 0.0f32;
 
-    let mut chunks = bytes.chunks_exact(8);
-    for chunk in &mut chunks {
+    let (chunks, remainder) = bytes.as_chunks::<8>();
+    for chunk in chunks {
         let i0 = (u16::from_le_bytes([chunk[0], chunk[1]]) & 0x7FFF) as usize;
         let i1 = (u16::from_le_bytes([chunk[2], chunk[3]]) & 0x7FFF) as usize;
         let i2 = (u16::from_le_bytes([chunk[4], chunk[5]]) & 0x7FFF) as usize;
@@ -203,8 +203,8 @@ fn sum_sq_f16_le(bytes: &[u8], lut: &[f32; 32768]) -> f32 {
         acc3 += lut[i3];
     }
 
-    for tail in chunks.remainder().chunks_exact(2) {
-        let idx = (u16::from_le_bytes([tail[0], tail[1]]) & 0x7FFF) as usize;
+    for &tail in remainder.as_chunks::<2>().0 {
+        let idx = (u16::from_le_bytes(tail) & 0x7FFF) as usize;
         acc0 += lut[idx];
     }
 
@@ -214,8 +214,8 @@ fn sum_sq_f16_le(bytes: &[u8], lut: &[f32; 32768]) -> f32 {
 #[inline]
 fn sum_sq_bf16_le(bytes: &[u8]) -> f32 {
     let mut acc = 0.0f32;
-    for pair in bytes.chunks_exact(2) {
-        let bits = u16::from_le_bytes([pair[0], pair[1]]) as u32;
+    for &pair in bytes.as_chunks::<2>().0 {
+        let bits = u16::from_le_bytes(pair) as u32;
         let v = f32::from_bits(bits << 16);
         acc += v * v;
     }

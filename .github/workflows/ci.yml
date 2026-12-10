@@ -1,0 +1,37 @@
+name: PithRoute CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  rust:
+    name: Rust Workspace (Test & Clippy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Run cargo clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Run cargo test
+        run: cargo test --workspace
+      - name: Smoke test pith-eval release build
+        run: cargo run --release -p pith-eval -- --num-pdus 50 --seed 42
+
+  python:
+    name: Python sionna_bridge (Pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install sionna_bridge dev deps
+        run: pip install -e "sionna_bridge[dev]"
+      - name: Run pytest
+        run: pytest -v sionna_bridge/tests

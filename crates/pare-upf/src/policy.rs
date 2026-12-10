@@ -286,17 +286,9 @@ impl PruningPolicy for SnrAdaptivePruner {
 
 /// Policy 3: Gradient / Sensitivity-ranked pruner for paper ablation studies.
 /// Ranks channels by externally provided task sensitivity scores (falling back to L2 energy).
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct SensitivityPruner {
     pub inner_snr_policy: SnrAdaptivePruner,
-}
-
-impl Default for SensitivityPruner {
-    fn default() -> Self {
-        Self {
-            inner_snr_policy: SnrAdaptivePruner::default(),
-        }
-    }
 }
 
 impl PruningPolicy for SensitivityPruner {

@@ -26,6 +26,8 @@ criterion = { version = "0.5", features = ["html_reports"] }
 half = "2.4"
 pyo3 = { version = "0.23", features = ["auto-initialize"] }
 clap = { version = "4.5", features = ["derive"] }
+hdrhistogram = "7.5"
+memmap2 = "0.9"
 
 [profile.release]
 opt-level = 3

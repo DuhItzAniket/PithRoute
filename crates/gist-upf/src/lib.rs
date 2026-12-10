@@ -2,7 +2,10 @@ pub mod oracle;
 pub mod router;
 pub mod session;
 
-pub use oracle::{ChannelOracle, ChannelState, MockFadingOracle};
+pub use oracle::{
+    shannon_slot_capacity, ChannelOracle, ChannelState, FadingModel, MockFadingOracle,
+    ShmChannelOracle, ShmCsiSlot,
+};
 #[cfg(feature = "sionna-pyo3")]
 pub use oracle::PyO3SionnaOracle;
 pub use router::{build_ingress_pdu, GistUpf, RouterError, MAX_UDP_DATAGRAM};
@@ -97,5 +100,36 @@ mod tests {
         )
         .unwrap();
         assert_eq!(dense.len(), tensor_bytes.len());
+    }
+
+    #[test]
+    fn shm_channel_oracle_zero_copy_roundtrip() {
+        assert_eq!(ShmCsiSlot::SIZE, 32);
+        let path = std::env::temp_dir().join("pithroute_test_csi.shm");
+        let num_slots = 64;
+        let mut writer = ShmChannelOracle::create_backing_file(&path, num_slots).unwrap();
+
+        let oracle = ShmChannelOracle::open(&path, 5.0).unwrap();
+        // Unwritten slot falls back cleanly
+        let fallback = oracle.query_link(42, 0);
+        assert!((fallback.snr_db - 5.0).abs() < 1e-4);
+
+        // Publish live CSI into slot and verify instant zero-copy visibility
+        ShmChannelOracle::write_slot(
+            &mut writer,
+            num_slots,
+            ShmCsiSlot {
+                session_id: 42,
+                seq_num: 7,
+                snr_db: 13.25,
+                fading_gain_db: 1.25,
+                slot_capacity_bytes: 24_576,
+                generation: 1,
+            },
+        );
+        let live = oracle.query_link(42, 7);
+        assert!((live.snr_db - 13.25).abs() < 1e-4);
+        assert_eq!(live.slot_capacity_bytes, 24_576);
+        let _ = std::fs::remove_file(&path);
     }
 }

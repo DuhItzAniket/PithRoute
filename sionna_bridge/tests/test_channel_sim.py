@@ -31,3 +31,22 @@ def test_rayleigh_channel_snr_reproducible():
 
     assert s1 == s2
     assert s1 != s3
+
+
+def test_shm_csi_publisher_binary_layout(tmp_path):
+    from sionna_bridge.shm_csi import SLOT_STRUCT, ShmCsiPublisher
+
+    shm_path = tmp_path / "csi.shm"
+    with ShmCsiPublisher(shm_path, num_slots=16) as pub:
+        pub.publish(session_id=7, seq_num=42, snr_db=11.5, fading_gain_db=-0.5, slot_capacity_bytes=20480)
+
+    raw = shm_path.read_bytes()
+    assert len(raw) == 16 * 32
+    offset = 7 * 32
+    sid, seq, snr, fade, cap, gen = SLOT_STRUCT.unpack(raw[offset : offset + 32])
+    assert sid == 7
+    assert seq == 42
+    assert abs(snr - 11.5) < 1e-5
+    assert abs(fade - (-0.5)) < 1e-5
+    assert cap == 20480
+    assert gen == 1

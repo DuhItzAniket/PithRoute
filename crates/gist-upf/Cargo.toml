@@ -13,6 +13,7 @@ sionna-pyo3 = ["dep:pyo3"]
 bytes.workspace = true
 clap.workspace = true
 dashmap.workspace = true
+memmap2.workspace = true
 pare-upf = { path = "../pare-upf" }
 pith-protocol = { path = "../pith-protocol" }
 pyo3 = { workspace = true, optional = true }

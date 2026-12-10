@@ -6,10 +6,13 @@ license.workspace = true
 description = "End-to-end experimental evaluation harness for PithRoute vs Classical IP+ARQ and Static Compression"
 
 [dependencies]
+bytes.workspace = true
 clap.workspace = true
 gist-upf = { path = "../gist-upf" }
 half.workspace = true
+hdrhistogram.workspace = true
 pare-upf = { path = "../pare-upf" }
 pith-protocol = { path = "../pith-protocol" }
 rand.workspace = true
 rand_chacha.workspace = true
+tokio.workspace = true

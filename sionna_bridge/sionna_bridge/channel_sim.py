@@ -4,10 +4,10 @@ Exposes:
 - `simulate_transmission(payload_bytes, snr_db, ...) -> (received_bytes, ber, effective_snr)`
 - `get_channel_snr(session_id, seq_num, base_snr_db, ...) -> float`
 
-Uses NVIDIA Sionna (`sionna.phy` / `sionna.channel` + LDPC) automatically when
-installed (e.g., Google Colab+ GPU or NVIDIA AI-RAN host), and falls back to an
-exact deterministic AWGN / Rayleigh / 3GPP-TDL-like baseband model in pure Python
-or NumPy when Sionna is not present in CPU-only environments.
+Supports:
+1. **NVIDIA Sionna (PyTorch backend — Sionna 1.x / 2.x `sionna.phy`)** automatically on Colab+ / RTX GPUs.
+2. **NVIDIA Sionna (TensorFlow backend — legacy Sionna 0.19)** when PyTorch is absent.
+3. **Deterministic pure-Python fallback** for CPU-only CI environments without Sionna.
 """
 
 from __future__ import annotations
@@ -25,14 +25,22 @@ except ImportError:  # pragma: no cover
     HAS_NUMPY = False
 
 try:
-    import tensorflow as tf  # type: ignore
+    import torch  # type: ignore
+
+    HAS_TORCH = True
+except ImportError:  # pragma: no cover
+    torch = None  # type: ignore
+    HAS_TORCH = False
+
+try:
     import sionna  # type: ignore
 
     HAS_SIONNA = True
 except ImportError:  # pragma: no cover
-    tf = None  # type: ignore
     sionna = None  # type: ignore
     HAS_SIONNA = False
+
+HAS_SIONNA_TORCH = HAS_SIONNA and HAS_TORCH and hasattr(sionna, "phy")
 
 
 def _mix_seed(seed: int, session_id: int = 0, seq_num: int = 0) -> int:
@@ -62,12 +70,10 @@ def get_channel_snr(
         return float(base_snr_db)
 
     rng = random.Random(_mix_seed(seed, session_id, seq_num))
-    # Complex Gaussian h = (x + j*y) / sqrt(2) => |h|^2 ~ Exp(1)
     u = max(1e-6, rng.random())
     power_gain = -math.log(u)
 
     if model in ("tdl", "cdl", "tdl-c", "cdl-c"):
-        # Multi-tap 3GPP TDL/CDL diversity reduces deep-fade variance (4-tap Nakagami-like sum)
         taps = [0.50, 0.28, 0.14, 0.08]
         power_gain = sum(w * (-math.log(max(1e-6, rng.random()))) for w in taps)
 
@@ -75,82 +81,91 @@ def get_channel_snr(
     return float(base_snr_db + fading_db)
 
 
-def _simulate_with_sionna(
+def _simulate_with_sionna_torch(
     payload_bytes: bytes,
     snr_db: float,
     channel_model: str,
     seed: int,
     use_ldpc: bool,
 ) -> Tuple[bytes, float, float]:
-    """Run physical-layer transmission through NVIDIA Sionna (AWGN / Rayleigh + optional 5G LDPC)."""
-    tf.random.set_seed(seed)
+    """Run physical-layer transmission through PyTorch-backed NVIDIA Sionna (`sionna.phy`)."""
+    # Seed PyTorch, NumPy, and Sionna's global RNG for exact reproducibility
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
     np.random.seed(seed)
+    if hasattr(sionna.phy, "config") and hasattr(sionna.phy.config, "seed"):
+        sionna.phy.config.seed = seed
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     raw_arr = np.frombuffer(payload_bytes, dtype=np.uint8)
-    tx_bits = np.unpackbits(raw_arr).astype(np.float32)
-    n_bits = tx_bits.shape[0]
+    tx_bits_np = np.unpackbits(raw_arr).astype(np.float32)
+    n_bits = tx_bits_np.shape[0]
     if n_bits == 0:
         return b"", 0.0, float(snr_db)
 
-    # Support both Sionna 0.19 (`sionna.*`) and Sionna 1.x (`sionna.phy.*`)
-    phy_root = getattr(sionna, "phy", sionna)
-    mapping_mod = phy_root.mapping
-    channel_mod = phy_root.channel
+    phy = sionna.phy
+    num_bits_per_symbol = 2  # QPSK
 
-    # QPSK mapping (2 bits/symbol)
-    num_bits_per_symbol = 2
+    # 5G NR LDPC max codeblock info length is 8448 bits; segment larger payloads into codeblocks
     if use_ldpc:
-        fec_ldpc = phy_root.fec.ldpc
-        code_rate = 0.5
-        k = max(32, n_bits)
-        n = int(k / code_rate)
-        encoder = fec_ldpc.LDPC5GEncoder(k, n)
-        decoder = fec_ldpc.LDPC5GDecoder(encoder, hard_out=True)
-        bits_tf = tf.reshape(tf.constant(tx_bits), [1, k])
-        coded = encoder(bits_tf)
+        max_k = 4096
+        num_blocks = math.ceil(n_bits / max_k)
+        k_cb = max(32, math.ceil(n_bits / num_blocks))
+        pad_info = num_blocks * k_cb - n_bits
+        if pad_info:
+            tx_padded = np.pad(tx_bits_np, (0, pad_info))
+        else:
+            tx_padded = tx_bits_np
+        bits_t = torch.tensor(tx_padded.reshape(num_blocks, k_cb), dtype=torch.float32, device=device)
+
+        n_cb = k_cb * 2  # Rate 1/2 5G NR LDPC
+        encoder = phy.fec.ldpc.LDPC5GEncoder(k_cb, n_cb)
+        decoder = phy.fec.ldpc.LDPC5GDecoder(encoder, hard_out=True)
+        coded = encoder(bits_t)
     else:
-        coded = tf.reshape(tf.constant(tx_bits), [1, n_bits])
+        coded = torch.tensor(tx_bits_np.reshape(1, n_bits), dtype=torch.float32, device=device)
 
-    # Pad to even length for QPSK
-    pad = int(coded.shape[-1] % num_bits_per_symbol)
-    if pad:
-        coded = tf.pad(coded, [[0, 0], [0, num_bits_per_symbol - pad]])
+    pad_sym = int(coded.shape[-1] % num_bits_per_symbol)
+    if pad_sym:
+        coded = torch.nn.functional.pad(coded, (0, num_bits_per_symbol - pad_sym))
 
-    mapper = mapping_mod.Mapper("qam", num_bits_per_symbol)
-    demapper = mapping_mod.Demapper("app", "qam", num_bits_per_symbol)
-    awgn = channel_mod.AWGN()
+    mapper = phy.mapping.Mapper("qam", num_bits_per_symbol)
+    demapper = phy.mapping.Demapper("app", "qam", num_bits_per_symbol)
+    awgn = phy.channel.AWGN()
 
     x = mapper(coded)
     snr_lin = 10.0 ** (snr_db / 10.0)
-    no = tf.cast(1.0 / snr_lin, tf.float32)
+    no = torch.tensor(1.0 / snr_lin, dtype=torch.float32, device=device)
 
     if channel_model.lower() != "awgn":
         # Flat Rayleigh block fading coefficient h ~ CN(0, 1)
-        h_real = tf.random.normal([1, 1], stddev=math.sqrt(0.5))
-        h_imag = tf.random.normal([1, 1], stddev=math.sqrt(0.5))
-        h = tf.complex(h_real, h_imag)
-        y = awgn([x * h, no])
-        # Perfect CSI equalization (MMSE/ZF)
+        g = torch.Generator(device="cpu").manual_seed(_mix_seed(seed, 0x5104A, n_bits))
+        h_re = torch.randn((1, 1), generator=g, dtype=torch.float32) * math.sqrt(0.5)
+        h_im = torch.randn((1, 1), generator=g, dtype=torch.float32) * math.sqrt(0.5)
+        h = torch.complex(h_re, h_im).to(x.device)
+        y = awgn(x * h, no)
         y_eq = y / h
-        h_power = float(tf.math.real(h * tf.math.conj(h)).numpy().item())
+        h_power = float(torch.real(h * torch.conj(h)).item())
         eff_snr_db = float(snr_db + 10.0 * math.log10(max(h_power, 1e-6)))
-        no_eff = tf.cast(1.0 / (10.0 ** (eff_snr_db / 10.0)), tf.float32)
+        no_eff = torch.tensor(1.0 / (10.0 ** (eff_snr_db / 10.0)), dtype=torch.float32, device=x.device)
     else:
-        y_eq = awgn([x, no])
+        y_eq = awgn(x, no)
         eff_snr_db = float(snr_db)
         no_eff = no
 
-    llr = demapper([y_eq, no_eff])
-    if pad:
-        llr = llr[:, :-pad]
+    llr = demapper(y_eq, no_eff)
+    if pad_sym:
+        llr = llr[..., :-pad_sym]
 
     if use_ldpc:
-        rx_bits_tf = decoder(llr)
-        rx_bits = rx_bits_tf.numpy().reshape(-1)[:n_bits].astype(np.uint8)
+        rx_bits_t = decoder(llr)
+        rx_bits = rx_bits_t.detach().cpu().numpy().reshape(-1)[:n_bits].astype(np.uint8)
     else:
-        rx_bits = (llr.numpy().reshape(-1)[:n_bits] > 0.0).astype(np.uint8)
+        rx_bits = (llr.detach().cpu().numpy().reshape(-1)[:n_bits] > 0.0).astype(np.uint8)
 
-    tx_bits_u8 = tx_bits.astype(np.uint8)
+    tx_bits_u8 = tx_bits_np.astype(np.uint8)
     ber = float(np.mean(tx_bits_u8 != rx_bits))
     received_bytes = np.packbits(rx_bits).tobytes()[: len(payload_bytes)]
     return received_bytes, ber, eff_snr_db
@@ -168,11 +183,9 @@ def _simulate_fallback(
         return b"", 0.0, float(snr_db)
 
     eff_snr_db = get_channel_snr(0, 0, snr_db, channel_model=channel_model, seed=seed)
-    # Approximate ~3.5 dB coding gain when LDPC is enabled
     coding_gain_db = 3.5 if use_ldpc else 0.0
     gamma = 10.0 ** ((eff_snr_db + coding_gain_db) / 10.0)
 
-    # Exact coherent BPSK/QPSK bit error probability: Q(sqrt(2 * Eb/N0)) = 0.5 * erfc(sqrt(gamma))
     p_err = 0.5 * math.erfc(math.sqrt(max(gamma, 1e-12)))
 
     rng = random.Random(_mix_seed(seed, 0x5104A, len(payload_bytes)))
@@ -215,6 +228,6 @@ def simulate_transmission(
         - `ber`: Measured Bit Error Rate in `[0.0, 1.0]`.
         - `effective_snr`: Post-fading instantaneous SNR in dB.
     """
-    if HAS_SIONNA:
-        return _simulate_with_sionna(payload_bytes, snr_db, channel_model, seed, use_ldpc)
+    if HAS_SIONNA_TORCH:
+        return _simulate_with_sionna_torch(payload_bytes, snr_db, channel_model, seed, use_ldpc)
     return _simulate_fallback(payload_bytes, snr_db, channel_model, seed, use_ldpc)

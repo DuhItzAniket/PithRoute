@@ -1,4 +1,5 @@
 pub mod oracle;
+pub mod quic;
 pub mod router;
 pub mod session;
 
@@ -8,6 +9,7 @@ pub use oracle::{
 };
 #[cfg(feature = "sionna-pyo3")]
 pub use oracle::PyO3SionnaOracle;
+pub use quic::{make_self_signed_quic_configs, QuicError, QuicGistUpf};
 pub use router::{build_ingress_pdu, GistUpf, RouterError, MAX_UDP_DATAGRAM};
 pub use session::{SessionState, SessionTable};
 

@@ -50,3 +50,13 @@ def test_shm_csi_publisher_binary_layout(tmp_path):
     assert abs(fade - (-0.5)) < 1e-5
     assert cap == 20480
     assert gen == 1
+
+
+def test_split_resnet_shannon_capacity():
+    from sionna_bridge.split_resnet import shannon_slot_capacity
+
+    cap_low = shannon_slot_capacity(-2.0, ref_slot_bytes=32_768)
+    cap_ref = shannon_slot_capacity(10.0, ref_slot_bytes=32_768)
+    cap_high = shannon_slot_capacity(18.0, ref_slot_bytes=32_768)
+    assert cap_low < cap_ref < cap_high
+    assert abs(cap_ref - 32_768) <= 2

@@ -1,0 +1,19 @@
+[package]
+name = "pare-py"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Native PyO3/maturin Python bindings for PareUPF zero-copy semantic pruning kernels"
+
+[lib]
+name = "pare_py"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+extension-module = ["pyo3/extension-module"]
+
+[dependencies]
+pare-upf = { path = "../pare-upf" }
+pith-protocol = { path = "../pith-protocol" }
+pyo3 = { version = "0.23", default-features = false, features = ["macros"] }

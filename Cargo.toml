@@ -6,6 +6,7 @@ members = [
     "crates/gist-upf",
     "crates/pith-eval",
 ]
+exclude = ["crates/pare-py"]
 
 [workspace.package]
 version = "0.1.0"
@@ -28,6 +29,9 @@ pyo3 = { version = "0.23", features = ["auto-initialize"] }
 clap = { version = "4.5", features = ["derive"] }
 hdrhistogram = "7.5"
 memmap2 = "0.9"
+quinn = "0.11"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+rcgen = "0.13"
 
 [profile.release]
 opt-level = 3

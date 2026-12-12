@@ -1,0 +1,13 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "pare-py"
+version = "0.1.0"
+description = "Native Rust PareUPF channel-adaptive semantic pruning extension for PyTorch & NVIDIA Sionna"
+requires-python = ">=3.10"
+
+[tool.maturin]
+features = ["extension-module"]
+module-name = "pare_py"

@@ -17,8 +17,11 @@ memmap2.workspace = true
 pare-upf = { path = "../pare-upf" }
 pith-protocol = { path = "../pith-protocol" }
 pyo3 = { workspace = true, optional = true }
+quinn.workspace = true
 rand.workspace = true
 rand_chacha.workspace = true
+rcgen.workspace = true
+rustls.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true

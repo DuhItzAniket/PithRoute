@@ -8,7 +8,8 @@
 [![Rust](https://img.shields.io/badge/Rust-2021-orange?logo=rust)](https://www.rust-lang.org/)
 [![NVIDIA Sionna](https://img.shields.io/badge/NVIDIA-Sionna%206G-76B900?logo=nvidia)](https://github.com/NVlabs/sionna)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1Ua5bkhKByKk3DpkuwbJKhR1saPa0EVie)
+[![Colab 01: Sionna Bridge](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1Ua5bkhKByKk3DpkuwbJKhR1saPa0EVie)
+[![Colab 02: Split ResNet-18](https://img.shields.io/badge/Colab-Split%20ResNet--18%20%2B%20Sionna-F9AB00?logo=googlecolab)](https://colab.research.google.com/drive/1G9FM8x5jqeCgG4w257YxO5i6S4kdKH1Y)
 
 *Dynamically pruning split-AI latent feature tensors in `< 20 µs` based on real-time 6G wireless CSI/SNR simulated in NVIDIA Sionna.*
 
@@ -23,9 +24,9 @@ In 6G **split-computing** and **AI-RAN** deployments, edge devices offload inter
 **PithRoute** introduces a memory-safe, zero-copy Rust 6G User Plane Function (**GistUPF**) paired with a channel-adaptive semantic pruning engine (**PareUPF**):
 
 - **Zero-Copy Wire Parsing:** 48-byte network-endian `SemanticPduHeader` cast directly from incoming `bytes::Bytes` buffers via `zerocopy` with zero heap copies.
-- **Lock-Free Lazy Session Plane:** Sharded `DashMap` + atomic telemetry counters eliminate legacy 10–50 ms 5G/6G PFCP control-plane setup stalls.
-- **Sub-20 µs Semantic Pruning (`PareUPF`):** Modular `PruningPolicy` trait (`MagnitudePruner`, `SnrAdaptivePruner`, `SensitivityPruner`) scores and packs `[1, 256, 8, 8]` FP32/FP16 tensors in **9–17 µs** with zero-fill egress reconstruction in **1.4 µs**.
-- **Zero-GIL Shared-Memory CSI & NVIDIA Sionna Bridge:** Supports deterministic Rust-native fading traces (`AWGN`, `Rayleigh`, `3GPP TDL-C`), zero-copy `mmap` shared-memory CSI (`ShmChannelOracle`), and embedded `PyO3` bindings to **NVIDIA Sionna** (+ 5G NR LDPC).
+- **Lock-Free UDP & QUIC RFC 9221 Session Plane:** Sharded `DashMap` + atomic telemetry counters eliminate legacy 10–50 ms 5G/6G PFCP control-plane setup stalls, supporting both raw UDP and encrypted **QUIC Unreliable Datagrams (`quinn`, RFC 9221)** with zero head-of-line blocking.
+- **Sub-20 µs Semantic Pruning (`PareUPF` + `pare-py`):** Modular `PruningPolicy` trait (`MagnitudePruner`, `SnrAdaptivePruner`, `SensitivityPruner`) scores and packs `[1, 256, 8, 8]` FP32/FP16 tensors in **9–17 µs** with zero-fill egress reconstruction in **1.4 µs**, exposed natively to PyTorch via `crates/pare-py` (`PyO3`/`maturin`).
+- **Zero-GIL Shared-Memory CSI & NVIDIA Sionna Bridge:** Supports deterministic Rust-native fading traces (`AWGN`, `Rayleigh`, `3GPP TDL-C`), zero-copy `mmap` shared-memory CSI (`ShmChannelOracle`), and PyTorch-backed **NVIDIA Sionna 2.x (`sionna.phy`) + 5G NR LDPC** with real **Split ResNet-18 (CIFAR-10)** evaluation.
 
 ---
 
@@ -33,16 +34,16 @@ In 6G **split-computing** and **AI-RAN** deployments, edge devices offload inter
 
 ```mermaid
 flowchart LR
-    UE["Edge UE<br/>Split AI Encoder<br/>[1, 256, 8, 8]"] -->|"Semantic PDU<br/>(UDP + 48B zerocopy hdr)"| GIST
+    UE["Edge UE<br/>Split ResNet-18 Encoder<br/>[1, 256, 8, 8]"] -->|"Semantic PDU<br/>(UDP / QUIC RFC 9221)"| GIST
 
     subgraph UPF["PithRoute 6G User Plane (Rust, Zero-Copy)"]
-        GIST["GistUPF<br/>Lock-Free DashMap<br/>Lazy Session Router"]
-        PARE["PareUPF<br/>PruningPolicy Engine<br/>(Magnitude / SNR / Sensitivity)"]
+        GIST["GistUPF<br/>Lock-Free DashMap<br/>UDP + QUIC RFC 9221"]
+        PARE["PareUPF / pare-py<br/>PruningPolicy Engine<br/>(Magnitude / SNR / Taylor)"]
         GIST <-->|"TensorView + ChannelContext"| PARE
     end
 
     subgraph PHY["Wireless CSI & Channel Simulation"]
-        SIONNA["NVIDIA Sionna<br/>3GPP TDL-C / CDL-C<br/>+ 5G NR LDPC"]
+        SIONNA["NVIDIA Sionna 2.x<br/>3GPP TDL-C / CDL-C<br/>+ 5G NR LDPC"]
         ORACLE["ChannelOracle<br/>ShmChannelOracle (mmap)<br/>or PyO3SionnaOracle"]
         SIONNA -->|"Live SNR / TBS<br/>(Zero-GIL SHM / PyO3)"| ORACLE
     end
@@ -50,7 +51,7 @@ flowchart LR
     ORACLE -->|"Instantaneous CSI"| GIST
     GIST -->|"Pruned Sparse Tensor<br/>+ Compact Bitmask"| CH(("6G Wireless<br/>Fading Link"))
     CH --> EGRESS["Egress Edge<br/>Zero-Fill Reconstructor<br/>(1.4 µs)"]
-    EGRESS --> DEC["Split AI Decoder<br/>Downstream Inference"]
+    EGRESS --> DEC["Split ResNet-18 Decoder<br/>Top-1 Classification"]
 ```
 
 ### Wire Format (`pith-protocol`)
@@ -94,13 +95,18 @@ flowchart LR
 ├── crates/
 │   ├── pith-protocol/       # Zero-copy SemanticPduHeader (48B), BitmaskView/Mut, TelemetryRecord
 │   ├── pare-upf/            # PruningPolicy trait, Magnitude / SNR-Adaptive / Sensitivity pruners + Criterion benches
-│   ├── gist-upf/            # Async UDP Semantic UPF (tokio + DashMap + Mock/SHM/PyO3 ChannelOracle)
+│   ├── pare-py/             # Native PyO3/maturin Python extension calling Rust PareUPF directly from PyTorch
+│   ├── gist-upf/            # Async UDP + QUIC RFC 9221 Semantic UPF (tokio + quinn + DashMap + SHM/PyO3 Oracle)
 │   └── pith-eval/           # 5-policy ablation harness & hdrhistogram multi-session stress benchmark
-├── sionna_bridge/           # Python NVIDIA Sionna channel simulator (AWGN/Rayleigh/TDL + LDPC) & ShmCsiPublisher
-├── scripts/
-│   └── generate_ieee_figures.py  # Publication-ready vector SVG generator from pith-eval CSVs
+├── sionna_bridge/           # NVIDIA Sionna 2.x (+ 5G LDPC), ShmCsiPublisher, & Split ResNet-18 CIFAR-10 pipeline
 ├── notebooks/
-│   └── 01_pithroute_sionna_eval.ipynb  # Google Colab+ GPU + Google Drive sync notebook
+│   ├── 01_pithroute_sionna_eval.ipynb       # Colab+ GPU: Sionna bridge + Rust pith-eval + PyO3 verification
+│   └── 02_split_resnet18_sionna_eval.ipynb  # Colab+ GPU: Split ResNet-18 + pare_py + live Sionna 5G LDPC sweep
+├── paper/
+│   ├── main.tex             # IEEEtran two-column manuscript draft
+│   └── references.bib       # BibTeX citations (Sionna, RFC 9221, Semantic Comms)
+├── scripts/
+│   └── generate_ieee_figures.py  # Publication-ready vector SVG generator from evaluation CSVs
 ├── docs/figures/            # Generated vector IEEE evaluation figures
 └── .github/workflows/ci.yml # Automated Rust (clippy/test) & Python (pytest) CI
 ```

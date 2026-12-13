@@ -203,6 +203,11 @@ def main() -> None:
     parser.add_argument("--ablation-csv", type=Path, required=True)
     parser.add_argument("--stress-csv", type=Path, required=True)
     parser.add_argument("--out-dir", type=Path, required=True)
+    parser.add_argument(
+        "--subtitle",
+        type=str,
+        default="Split ResNet-18 (CIFAR-10) + NVIDIA Sionna 5G LDPC, 3GPP TDL-C",
+    )
     args = parser.parse_args()
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
@@ -214,9 +219,9 @@ def main() -> None:
 
     (args.out_dir / "fig1_accuracy_vs_snr.svg").write_text(
         _svg_line_chart(
-            "Downstream Split-AI Task Accuracy vs. Channel SNR (3GPP TDL-C)",
+            f"Top-1 Accuracy vs. SNR ({args.subtitle})",
             "Average Link SNR (dB)",
-            "Task Accuracy (%)",
+            "CIFAR-10 Top-1 Accuracy (%)",
             acc_series,
             y_min=0.0,
             y_max=100.0,
@@ -226,19 +231,19 @@ def main() -> None:
     )
     (args.out_dir / "fig2_p99_latency_vs_snr.svg").write_text(
         _svg_line_chart(
-            "P99 End-to-End Forwarding Latency vs. Channel SNR (Log Scale)",
+            f"P99 End-to-End Forwarding Latency vs. SNR (Log Scale)",
             "Average Link SNR (dB)",
             "P99 Forwarding Latency (µs)",
             lat_series,
             y_min=10.0,
-            y_max=200_000.0,
+            y_max=50_000.0,
             log_y=True,
         ),
         encoding="utf-8",
     )
     (args.out_dir / "fig3_bandwidth_saved_vs_snr.svg").write_text(
         _svg_line_chart(
-            "Channel-Adaptive Bandwidth Saved (%) vs. Channel SNR",
+            "Channel-Adaptive Wireless Bandwidth Saved (%) vs. SNR",
             "Average Link SNR (dB)",
             "Bandwidth Saved (%)",
             bw_series,

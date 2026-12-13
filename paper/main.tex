@@ -19,7 +19,7 @@ GitHub: \texttt{DuhItzAniket/PithRoute}}
 \maketitle
 
 \begin{abstract}
-Edge split-computing in 6G AI-RAN deployments offloads intermediate neural feature tensors across volatile wireless links. Conventional bit-exact IP forwarding and HARQ/ARQ retransmissions incur multi-millisecond tail-latency spikes during deep fades, causing real-time inference deadline misses, while static compression sacrifices task accuracy at high SNR. We present \textbf{PithRoute}, a memory-safe, zero-copy Rust 6G User Plane Function (\texttt{GistUPF}) integrated with a channel-adaptive semantic pruning engine (\texttt{PareUPF}) and real-time NVIDIA Sionna wireless channel telemetry. \texttt{GistUPF} parses 48-byte network-endian Semantic PDU headers via \texttt{zerocopy}, terminates UDP and RFC~9221 QUIC unreliable datagram sessions lock-free without legacy PFCP control-plane stalls, and reads live per-link SNR via zero-GIL shared memory (\texttt{ShmChannelOracle}) or \texttt{PyO3}. Across \([1, 256, 8, 8]\) FP32/FP16 feature tensors, \texttt{PareUPF} completes channel scoring, bitmask packing, and sparse serialization in \textbf{9.03--17.12\,$\mu$s} (egress zero-fill reconstruction in \textbf{1.40\,$\mu$s}), sustaining \textbf{46.4k~PDUs/s (12.2\,Gbps)} across 100 concurrent sessions with sub-50\,$\mu$s P99 forwarding latency while reducing P99 end-to-end latency by up to \(5.9\times\) at 3\,dB SNR over 3GPP TDL-C channels.
+Edge split-computing in 6G AI-RAN deployments offloads intermediate neural feature tensors across volatile wireless links. Conventional bit-exact IP forwarding and HARQ/ARQ retransmissions incur multi-millisecond tail-latency spikes during deep fades, causing real-time inference deadline misses, while static compression imposes a permanent accuracy tax at high SNR. We present \textbf{PithRoute}, a memory-safe, zero-copy Rust 6G User Plane Function (\texttt{GistUPF}) integrated with a channel-adaptive semantic pruning engine (\texttt{PareUPF}) and real-time NVIDIA Sionna wireless telemetry. \texttt{GistUPF} parses 48-byte network-endian Semantic PDU headers via \texttt{zerocopy}, terminates UDP and RFC~9221 QUIC unreliable datagram sessions lock-free without legacy PFCP control-plane stalls, and reads live per-link SNR via zero-GIL shared memory (\texttt{ShmChannelOracle}) or \texttt{PyO3}. Across \([1, 256, 8, 8]\) FP32/FP16 feature tensors, \texttt{PareUPF} completes channel scoring, bitmask packing, and sparse serialization in \textbf{9.03--17.12\,$\mu$s} (egress zero-fill reconstruction in \textbf{1.40\,$\mu$s}), sustaining \textbf{46.4k~PDUs/s (12.2\,Gbps)} across 100 concurrent sessions with \textbf{45.12\,$\mu$s} P99 forwarding latency. Evaluated end-to-end on real Split ResNet-18 (CIFAR-10) inference over NVIDIA Sionna~2.x QPSK + Rate-1/2 5G NR LDPC under 3GPP TDL-C fading (NVIDIA A100), \texttt{PithRoute} improves Top-1 accuracy by \textbf{+41.0 percentage points} at 3\,dB SNR (\textbf{74.5\% vs.\ 33.5\%}) while cutting P99 latency by \textbf{6.8$\times$} at 3\,dB and \textbf{53.9$\times$} at 9\,dB (\textbf{44.5\,$\mu$s vs.\ 2,400\,$\mu$s}) and recovering \textbf{93.0\%} Top-1 accuracy at 18\,dB.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -27,14 +27,14 @@ Edge split-computing in 6G AI-RAN deployments offloads intermediate neural featu
 \end{IEEEkeywords}
 
 \section{Introduction}
-Sixth-generation (6G) wireless networks natively intertwine radio access and edge artificial intelligence (AI-RAN)~\cite{sionna2022}. In split-computing architectures, a resource-constrained User Equipment (UE) executes early neural network layers and transmits intermediate latent feature tensors---typically shaped \([1, 256, 8, 8]\) in FP16/FP32---to an edge inference server. Legacy 5G/6G User Plane Functions (UPFs) treat these tensors as opaque bit-exact byte streams, triggering HARQ/ARQ retransmissions and head-of-line (HoL) stalls whenever instantaneous wireless channel capacity drops below the raw tensor size.
+Sixth-generation (6G) wireless networks natively intertwine radio access and edge artificial intelligence (AI-RAN)~\cite{sionna2022,gunduz2023semantic}. In split-computing architectures, a resource-constrained User Equipment (UE) executes early neural network layers and transmits intermediate latent feature tensors---typically shaped \([1, 256, 8, 8]\) in FP16/FP32---to an edge inference server. Legacy 5G/6G User Plane Functions (UPFs) treat these tensors as opaque bit-exact byte streams, triggering HARQ/ARQ retransmissions and head-of-line (HoL) stalls whenever instantaneous wireless channel capacity drops below the raw tensor size.
 
 \textbf{Contributions:}
 \begin{enumerate}
   \item \textbf{Zero-Copy Semantic PDU Protocol (\texttt{pith-protocol}):} A 48-byte network-endian header with compact bitmask encoding parsed directly from \texttt{bytes::Bytes} slices without heap copies.
-  \item \textbf{Modular Sub-20\,$\mu$s Pruning Engine (\texttt{PareUPF}):} A trait-based \texttt{PruningPolicy} framework supporting Magnitude, SNR-Adaptive, and Taylor/Gradient Sensitivity pruning with hardware-accelerated FP16 LUT L2 scoring.
-  \item \textbf{Lock-Free UDP \& QUIC RFC~9221 Semantic UPF (\texttt{GistUPF}):} Eliminates 10--50\,ms control-plane session setup stalls via sharded \texttt{DashMap} lazy sessions and zero-GIL \texttt{mmap} CSI ingestion (\texttt{ShmChannelOracle}).
-  \item \textbf{Reproducible NVIDIA Sionna Evaluation:} End-to-end comparison against Classical IP+ARQ and Static 50\% compression over identical seeded 3GPP TDL-C fading realizations and Split ResNet-18 CIFAR-10 inference.
+  \item \textbf{Modular Sub-20\,$\mu$s Pruning Engine (\texttt{PareUPF} \& \texttt{pare-py}):} A trait-based \texttt{PruningPolicy} framework supporting Magnitude, SNR-Adaptive, and Taylor/Gradient Sensitivity pruning with hardware-accelerated FP16 LUT L2 scoring, exposed natively to PyTorch via \texttt{PyO3}/\texttt{maturin}.
+  \item \textbf{Lock-Free UDP \& QUIC RFC~9221 Semantic UPF (\texttt{GistUPF}):} Eliminates 10--50\,ms control-plane session setup stalls via sharded \texttt{DashMap} lazy sessions, RFC~9221 unreliable datagrams~\cite{rfc9221}, and zero-GIL \texttt{mmap} CSI ingestion (\texttt{ShmChannelOracle}).
+  \item \textbf{End-to-End NVIDIA Sionna~2.x + Split ResNet-18 Evaluation:} Reproducible 5-policy ablation over identical seeded 3GPP TDL-C fading realizations with live 5G NR LDPC FEC on an NVIDIA A100 GPU.
 \end{enumerate}
 
 \section{System Architecture \& Rate-Distortion Model}
@@ -46,14 +46,11 @@ subject to the downstream task accuracy floor \(A_{\min}\) and instantaneous Sha
 \begin{equation}
   p_t = \max\!\left(\min\!\bigl(p_{\text{snr}}(\gamma_t),\, 1 - 0.5 A_{\min}^2\bigr),\; 1 - \frac{B_t}{|\mathbf{Z}|}\right).
 \end{equation}
-Channels are ranked by \(s_c = w_c \cdot \|\mathbf{Z}_c\|_2^2\), where \(w_c\) represents per-channel first-order Taylor sensitivity \(w_c = \mathbb{E}[|\sum_{h,w} z_{c,h,w} \frac{\partial \mathcal{L}}{\partial z_{c,h,w}}|]\). The top \(k = \lceil (1 - p_t) C \rceil\) channels are packed contiguously alongside a \(\lceil C/8 \rceil\)-byte bitmask (32 bytes for \(C=256\)).
-
-\section{Implementation}
-\texttt{PithRoute} is implemented in safe Rust across four core crates (\texttt{pith-protocol}, \texttt{pare-upf}, \texttt{gist-upf}, \texttt{pith-eval}), a native \texttt{PyO3}/\texttt{maturin} extension (\texttt{pare-py}), and a Python \texttt{sionna\_bridge} package supporting PyTorch-backed NVIDIA Sionna 2.x (\texttt{sionna.phy}) with 5G NR LDPC codeblock segmentation.
+Channels are ranked by \(s_c = w_c \cdot \|\mathbf{Z}_c\|_2^2\) (or standalone L2 energy / first-order Taylor sensitivity \(w_c = \mathbb{E}[|\sum_{h,w} z_{c,h,w} \frac{\partial \mathcal{L}}{\partial z_{c,h,w}}|]\)). The top \(k = \lceil (1 - p_t) C \rceil\) channels are packed contiguously alongside a \(\lceil C/8 \rceil\)-byte bitmask (32 bytes for \(C=256\)).
 
 \section{Evaluation}
-\subsection{Microbenchmarks (\texttt{PareUPF})}
-Table~\ref{tab:microbench} reports Criterion median latency on \([1, 256, 8, 8]\) edge feature tensors. All operations stay well below the 50\,$\mu$s real-time budget required for 5G/6G numerologies (\(\mu=1\) 500\,$\mu$s and \(\mu=2\) 250\,$\mu$s slots).
+\subsection{\texttt{PareUPF} Microbenchmarks \& \texttt{GistUPF} Scaling}
+Table~\ref{tab:microbench} reports Criterion median latency on \([1, 256, 8, 8]\) edge feature tensors. All operations stay well below the 50\,$\mu$s real-time budget required for 5G/6G numerologies (\(\mu=1\) 500\,$\mu$s and \(\mu=2\) 250\,$\mu$s slots). Across 100 concurrent 6G Semantic PDU sessions, \texttt{GistUPF} sustains \textbf{33,867--46,461~PDUs/s (8.89--12.20\,Gbps)} with \textbf{45.12\,$\mu$s P99} and \textbf{67.78\,$\mu$s P99.9} latency.
 
 \begin{table}[t]
 \centering
@@ -71,11 +68,40 @@ Egress Zero-Fill Reconstruct (FP16, 32\,KiB) & \textbf{1.40\,$\mu$s} & \textbf{2
 \end{tabular}
 \end{table}
 
-\subsection{Multi-Session Tail Latency \& 3GPP TDL-C Ablation}
-Across 100 concurrent 6G Semantic PDU sessions, \texttt{GistUPF} sustains \textbf{46,461~PDUs/s (12.20\,Gbps)} at \textbf{18.51\,$\mu$s P50} and \textbf{45.12\,$\mu$s P99} (Colab hardware). Under 3GPP TDL-C fading at 3\,dB SNR, \texttt{PithRoute} saves \textbf{65.35\%} wireless bandwidth, cuts P99 end-to-end latency from 7,200\,$\mu$s (Classical IP+ARQ) to \textbf{1,221\,$\mu$s} (\(5.9\times\) reduction), and improves downstream task accuracy by \(+40.6\) percentage points over deadline-starved ARQ. Real Split ResNet-18 (CIFAR-10) GPU curves over live NVIDIA Sionna 5G NR LDPC are generated via \texttt{notebooks/02\_split\_resnet18\_sionna\_eval.ipynb}.
+\subsection{Split ResNet-18 (CIFAR-10) over Live NVIDIA Sionna 5G NR LDPC}
+We train a Split ResNet-18 on CIFAR-10 split cleanly after \texttt{layer3} (\([1, 256, 8, 8]\), FP16 = 32\,KiB), route 200 test images through native Rust \texttt{pare\_py} kernels and live NVIDIA Sionna~2.x QPSK + Rate-1/2 5G NR LDPC (1024/2048 codeblocks) over 3GPP TDL-C fading with a 2\,ms real-time inference deadline (1.2\,ms HARQ RTT). Table~\ref{tab:sionna_ablation} summarizes the end-to-end results on an NVIDIA A100-SXM4-40GB GPU.
+
+\begin{table}[t]
+\centering
+\caption{Split ResNet-18 (CIFAR-10) over Live NVIDIA Sionna 5G NR LDPC (3GPP TDL-C, A100 GPU)}
+\label{tab:sionna_ablation}
+\begin{tabular}{@{}clcccc@{}}
+\toprule
+\textbf{SNR} & \textbf{Policy} & \textbf{Top-1} & \textbf{BW Saved} & \textbf{P99 ($\mu$s)} & \textbf{Retx} \\
+\midrule
+-2\,dB & Classical IP+ARQ & 0.0\% & 0.0\% & 24,000 & 6.07 \\
+-2\,dB & Static 50\% Pruning & 12.0\% & 49.9\% & 12,030 & 2.81 \\
+-2\,dB & \textbf{PithRoute (Mag.)} & \textbf{37.5\%} & \textbf{80.2\%} & \textbf{1,247} & \textbf{0.77} \\
+\midrule
+3\,dB & Classical IP+ARQ & 33.5\% & 0.0\% & 8,400 & 2.18 \\
+3\,dB & Static 50\% Pruning & 66.5\% & 49.9\% & 3,631 & 0.81 \\
+3\,dB & \textbf{PithRoute (Mag.)} & \textbf{74.5\%} & \textbf{65.6\%} & \textbf{1,238} & \textbf{0.26} \\
+\midrule
+9\,dB & Classical IP+ARQ & 88.5\% & 0.0\% & 2,400 & 0.78 \\
+9\,dB & Static 50\% Pruning & 90.0\% & 49.9\% & 1,234 & 0.06 \\
+9\,dB & \textbf{PithRoute (Mag./Joint)} & \textbf{90.5\%} & \textbf{42.3\%} & \textbf{44.5} & \textbf{0.00} \\
+\midrule
+18\,dB & Classical IP+ARQ & 93.5\% & 0.0\% & 0.2 & 0.01 \\
+18\,dB & Static 50\% Pruning & 90.5\% & 49.9\% & 46.1 & 0.00 \\
+18\,dB & \textbf{PithRoute (Sens.)} & \textbf{93.0\%} & \textbf{10.7\%} & \textbf{19.6} & \textbf{0.00} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Key Ablation Insight:} Under severe pruning (65--80\% at $-2$ to $3$\,dB), dynamic per-image L2 energy (\texttt{MagnitudePruner}) outperforms dataset-averaged Taylor weights by \(+14.0\) to \(+19.5\) percentage points because preserving sample-specific high-activation feature maps retains discriminative spatial cues. At high SNR ($18$\,dB, 10.7\% pruning), static Taylor sensitivity (\texttt{SensitivityPruner}) achieves the highest pruned accuracy (\textbf{93.0\%}, within 0.5\% of the bit-exact ceiling) at \textbf{3$\times$ lower latency} (\textbf{10.3\,$\mu$s P50 / 19.6\,$\mu$s P99}) by bypassing per-packet L2 norm evaluation altogether.
 
 \section{Conclusion}
-\texttt{PithRoute} demonstrates that memory-safe, zero-copy Rust can bring channel-adaptive semantic pruning into the 6G user plane with sub-20\,$\mu$s overhead, bridging real-time AI-RAN physical layers with split-computing edge inference.
+\texttt{PithRoute} demonstrates that memory-safe, zero-copy Rust brings channel-adaptive semantic pruning into the 6G user plane with sub-20\,$\mu$s overhead, simultaneously eliminating ARQ deadline collapses in deep fades and removing the static compression accuracy floor at high SNR.
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}

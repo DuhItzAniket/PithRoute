@@ -5,38 +5,38 @@
 <line x1="78" y1="338.0" x2="730" y2="338.0" stroke="#E5E8E8"/>
 <text x="68" y="342.0" text-anchor="end" class="tick">0</text>
 <line x1="78" y1="280.0" x2="730" y2="280.0" stroke="#E5E8E8"/>
-<text x="68" y="284.0" text-anchor="end" class="tick">52</text>
+<text x="68" y="284.0" text-anchor="end" class="tick">63</text>
 <line x1="78" y1="222.0" x2="730" y2="222.0" stroke="#E5E8E8"/>
-<text x="68" y="226.0" text-anchor="end" class="tick">103</text>
+<text x="68" y="226.0" text-anchor="end" class="tick">127</text>
 <line x1="78" y1="164.0" x2="730" y2="164.0" stroke="#E5E8E8"/>
-<text x="68" y="168.0" text-anchor="end" class="tick">155</text>
+<text x="68" y="168.0" text-anchor="end" class="tick">190</text>
 <line x1="78" y1="106.0" x2="730" y2="106.0" stroke="#E5E8E8"/>
-<text x="68" y="110.0" text-anchor="end" class="tick">206</text>
+<text x="68" y="110.0" text-anchor="end" class="tick">253</text>
 <line x1="78" y1="48.0" x2="730" y2="48.0" stroke="#E5E8E8"/>
-<text x="68" y="52.0" text-anchor="end" class="tick">258</text>
-<line x1="78" y1="281.8" x2="730" y2="281.8" stroke="#C0392B" stroke-width="1.5" stroke-dasharray="5,3"/>
-<text x="724" y="276.8" text-anchor="end" class="val" fill="#C0392B">50 µs Target Budget</text>
-<rect x="114.7" y="317.2" width="44.0" height="20.8" fill="#2980B9" rx="2"/>
-<text x="136.7" y="313.2" text-anchor="middle" class="val">18.5</text>
-<rect x="162.7" y="245.6" width="44.0" height="92.4" fill="#E67E22" rx="2"/>
-<text x="184.7" y="241.6" text-anchor="middle" class="val">82.2</text>
-<rect x="210.7" y="106.0" width="44.0" height="232.0" fill="#8E44AD" rx="2"/>
-<text x="232.7" y="102.0" text-anchor="middle" class="val">206.5</text>
-<text x="186.7" y="356" text-anchor="middle" class="tick">1 Sessions (11.7 Gbps)</text>
-<rect x="332.0" y="317.1" width="44.0" height="20.9" fill="#2980B9" rx="2"/>
-<text x="354.0" y="313.1" text-anchor="middle" class="val">18.6</text>
-<rect x="380.0" y="274.1" width="44.0" height="63.9" fill="#E67E22" rx="2"/>
-<text x="402.0" y="270.1" text-anchor="middle" class="val">56.9</text>
-<rect x="428.0" y="213.3" width="44.0" height="124.7" fill="#8E44AD" rx="2"/>
-<text x="450.0" y="209.3" text-anchor="middle" class="val">111.0</text>
-<text x="404.0" y="356" text-anchor="middle" class="tick">10 Sessions (12.3 Gbps)</text>
-<rect x="549.3" y="317.2" width="44.0" height="20.8" fill="#2980B9" rx="2"/>
-<text x="571.3" y="313.2" text-anchor="middle" class="val">18.5</text>
-<rect x="597.3" y="261.1" width="44.0" height="76.9" fill="#E67E22" rx="2"/>
-<text x="619.3" y="257.1" text-anchor="middle" class="val">68.4</text>
-<rect x="645.3" y="205.0" width="44.0" height="133.0" fill="#8E44AD" rx="2"/>
-<text x="667.3" y="201.0" text-anchor="middle" class="val">118.3</text>
-<text x="621.3" y="356" text-anchor="middle" class="tick">100 Sessions (12.2 Gbps)</text>
+<text x="68" y="52.0" text-anchor="end" class="tick">317</text>
+<line x1="78" y1="292.2" x2="730" y2="292.2" stroke="#C0392B" stroke-width="1.5" stroke-dasharray="5,3"/>
+<text x="724" y="287.2" text-anchor="end" class="val" fill="#C0392B">50 µs Target Budget</text>
+<rect x="114.7" y="312.2" width="44.0" height="25.8" fill="#2980B9" rx="2"/>
+<text x="136.7" y="308.2" text-anchor="middle" class="val">28.1</text>
+<rect x="162.7" y="297.1" width="44.0" height="40.9" fill="#E67E22" rx="2"/>
+<text x="184.7" y="293.1" text-anchor="middle" class="val">44.7</text>
+<rect x="210.7" y="269.0" width="44.0" height="69.0" fill="#8E44AD" rx="2"/>
+<text x="232.7" y="265.0" text-anchor="middle" class="val">75.4</text>
+<text x="186.7" y="356" text-anchor="middle" class="tick">1 Sessions (8.6 Gbps)</text>
+<rect x="332.0" y="311.8" width="44.0" height="26.2" fill="#2980B9" rx="2"/>
+<text x="354.0" y="307.8" text-anchor="middle" class="val">28.6</text>
+<rect x="380.0" y="271.2" width="44.0" height="66.8" fill="#E67E22" rx="2"/>
+<text x="402.0" y="267.2" text-anchor="middle" class="val">72.9</text>
+<rect x="428.0" y="106.0" width="44.0" height="232.0" fill="#8E44AD" rx="2"/>
+<text x="450.0" y="102.0" text-anchor="middle" class="val">253.3</text>
+<text x="404.0" y="356" text-anchor="middle" class="tick">10 Sessions (8.1 Gbps)</text>
+<rect x="549.3" y="313.0" width="44.0" height="25.0" fill="#2980B9" rx="2"/>
+<text x="571.3" y="309.0" text-anchor="middle" class="val">27.2</text>
+<rect x="597.3" y="296.7" width="44.0" height="41.3" fill="#E67E22" rx="2"/>
+<text x="619.3" y="292.7" text-anchor="middle" class="val">45.1</text>
+<rect x="645.3" y="275.9" width="44.0" height="62.1" fill="#8E44AD" rx="2"/>
+<text x="667.3" y="271.9" text-anchor="middle" class="val">67.8</text>
+<text x="621.3" y="356" text-anchor="middle" class="tick">100 Sessions (8.9 Gbps)</text>
 <rect x="78" y="48" width="652" height="290" fill="none" stroke="#2C3E50" stroke-width="1.3"/>
 <text x="404.0" y="384" text-anchor="middle" class="axis">Concurrent 6G Semantic PDU Sessions</text>
 <text x="20" y="193.0" text-anchor="middle" transform="rotate(-90 20 193.0)" class="axis">Forwarding Latency (µs)</text>

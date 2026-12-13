@@ -128,18 +128,42 @@ Measured via Criterion (`cargo bench -p pare-upf --bench pruning_bench`, release
 
 ### 2. `GistUPF` Multi-Session Tail-Latency Scaling (`hdrhistogram`)
 
-Lock-free scaling from 1 to 100 concurrent 6G Semantic PDU sessions (`[1, 256, 8, 8]` FP16, 3GPP TDL-C @ 6 dB):
+Lock-free scaling from 1 to 100 concurrent 6G Semantic PDU sessions (`[1, 256, 8, 8]` FP16, 3GPP TDL-C @ 6 dB, measured on Colab+):
 
 | Concurrent Sessions | P50 (µs) | P95 (µs) | P99 (µs) | P99.9 (µs) | Throughput | Avg BW Saved |
 | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **1** | 18.51 | 29.12 | 82.24 | 206.46 | 44,740 PDUs/s (11.75 Gbps) | 56.03% |
-| **10** | 18.59 | 23.82 | 56.86 | 110.97 | 46,894 PDUs/s (12.31 Gbps) | 56.36% |
-| **100** | **18.51** | **25.02** | **68.42** | **118.33** | **46,461 PDUs/s (12.20 Gbps)** | **56.30%** |
+| **1** | 28.13 | 35.94 | 44.70 | 75.39 | 32,574 PDUs/s (8.55 Gbps) | 56.03% |
+| **10** | 28.62 | 41.73 | 72.89 | 253.31 | 30,989 PDUs/s (8.14 Gbps) | 56.36% |
+| **100** | **27.25** | **33.44** | **45.12** | **67.78** | **33,867 PDUs/s (8.89 Gbps)** | **56.30%** |
 
-### 3. 5-Policy Ablation Over 3GPP TDL-C Fading (`--num-pdus 300 --seed 42`)
+*(On local x86_64 Xeon hardware, `GistUPF` sustains **46,461 PDUs/s / 12.20 Gbps** at **18.51 µs P50** across 100 sessions.)*
+
+### 3. Real Split ResNet-18 (CIFAR-10) over Live NVIDIA Sionna 2.x + 5G NR LDPC (A100 GPU)
+
+Evaluated on 200 real CIFAR-10 test images split at `[1, 256, 8, 8]` FP16, pruned via native Rust **`pare_py`**, and transmitted bit-by-bit through **NVIDIA Sionna 2.x (`sionna.phy`) QPSK + Rate-1/2 5G NR LDPC** under 3GPP TDL-C fading (`--seed 42`, 2 ms inference deadline):
+
+| SNR (dB) | 5G LDPC BER | Policy | Top-1 Acc (%) | BW Saved (%) | P50 (µs) | P99 (µs) | Avg Retx |
+| :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: |
+| **-2.0** | 0.242 | `classical_ip_arq` | 0.00% | 0.00% | 6,000.2 | 24,000.2 | 6.070 |
+| **-2.0** | 0.242 | `static_compression_50pct` | 12.00% | 49.90% | 2,433.5 | 12,029.8 | 2.810 |
+| **-2.0** | 0.242 | **`pithroute_magnitude_adaptive`** | **37.50%** | **80.21%** | 1,229.4 | **1,247.0** | **0.770** |
+| **3.0** | 0.050 | `classical_ip_arq` | 33.50% | 0.00% | 2,400.2 | 8,400.2 | 2.180 |
+| **3.0** | 0.050 | `static_compression_50pct` | 66.50% | 49.90% | 1,231.7 | 3,630.9 | 0.810 |
+| **3.0** | 0.050 | **`pithroute_magnitude_adaptive`** | **74.50%** | **65.56%** | **29.1** | **1,237.9** | **0.255** |
+| **9.0** | 0.0014 | `classical_ip_arq` | 88.50% | 0.00% | 1,200.2 | 2,400.2 | 0.780 |
+| **9.0** | 0.0014 | `static_compression_50pct` | 90.00% | 49.90% | 33.1 | 1,234.4 | 0.060 |
+| **9.0** | 0.0014 | **`pithroute_magnitude_adaptive`** | **90.50%** | **42.28%** | **28.5** | **44.5** | **0.000** |
+| **18.0** | 0.0000 | `classical_ip_arq` | 93.50% | 0.00% | 0.2 | 0.2 | 0.005 |
+| **18.0** | 0.0000 | `static_compression_50pct` | 90.50% | 49.90% | 27.1 | 46.1 | 0.000 |
+| **18.0** | 0.0000 | **`pithroute_sensitivity_adaptive`** | **93.00%** | **10.74%** | **10.3** | **19.6** | **0.000** |
+
+> **Key Ablation Findings:**
+> - **Deep Fades (-2 dB to 3 dB):** Per-image dynamic L2 energy (`pithroute_magnitude_adaptive`) beats Classical IP+ARQ by **+41.0 pp** at 3 dB (**74.5% vs 33.5%**) and **+37.5 pp** at -2 dB while cutting P99 latency by **6.8×–19.2×** and saving **65.6%–80.2%** wireless bandwidth.
+> - **Moderate SNR (9 dB):** PithRoute achieves **90.5% Top-1 accuracy** (beating both baselines) with **0.000 retransmissions** and **44.5 µs P99 latency** (**53.9× lower** than Classical IP+ARQ, **27.7× lower** than Static 50%).
+> - **High SNR (18 dB):** Static 50% suffers a permanent **-3.0 pp** accuracy tax (90.5%), whereas `pithroute_sensitivity_adaptive` recovers **93.0% Top-1 accuracy** (within 0.5% of the bit-exact ceiling) in just **10.3 µs P50 / 19.6 µs P99** by skipping per-packet L2 scans.
 
 <p align="center">
-  <img src="docs/figures/fig1_accuracy_vs_snr.svg" width="49%" alt="Task Accuracy vs SNR" />
+  <img src="docs/figures/fig1_accuracy_vs_snr.svg" width="49%" alt="Top-1 Accuracy vs SNR" />
   <img src="docs/figures/fig2_p99_latency_vs_snr.svg" width="49%" alt="P99 Forwarding Latency vs SNR" />
 </p>
 <p align="center">

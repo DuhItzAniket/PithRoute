@@ -4,9 +4,7 @@ use std::time::Instant;
 
 use bytes::{BufMut, Bytes, BytesMut};
 use pare_upf::{prune_and_pack, ChannelContext, PruningPolicy, TensorView};
-use pith_protocol::{
-    SemanticPduView, TelemetryRecord, FLAG_HAS_BITMASK, FLAG_PRUNED,
-};
+use pith_protocol::{SemanticPduView, TelemetryRecord, FLAG_HAS_BITMASK, FLAG_PRUNED};
 use quinn::{ClientConfig, Endpoint, ServerConfig, TransportConfig};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use thiserror::Error;
@@ -181,7 +179,9 @@ impl QuicGistUpf {
 
     /// Accept one QUIC Semantic PDU Session, prune its RFC 9221 datagram, and send it back.
     /// Returns the active `Connection` alongside `TelemetryRecord` so the caller controls shutdown.
-    pub async fn serve_one_datagram(&self) -> Result<(quinn::Connection, TelemetryRecord), QuicError> {
+    pub async fn serve_one_datagram(
+        &self,
+    ) -> Result<(quinn::Connection, TelemetryRecord), QuicError> {
         let incoming = self
             .endpoint
             .accept()
@@ -236,7 +236,11 @@ mod tests {
         // Connect QUIC client with RFC 9221 datagrams enabled
         let mut client = Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
         client.set_default_client_config(client_cfg);
-        let conn = client.connect(upf_addr, "localhost").unwrap().await.unwrap();
+        let conn = client
+            .connect(upf_addr, "localhost")
+            .unwrap()
+            .await
+            .unwrap();
 
         // Build [1, 32, 4, 4] FP16 latent tensor (1,024 bytes — fits inside standard 1,400B QUIC datagram)
         let shape = [1u16, 32, 4, 4];

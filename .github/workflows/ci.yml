@@ -8,7 +8,7 @@ on:
 
 jobs:
   rust:
-    name: Rust Workspace (Test & Clippy)
+    name: Rust Workspace (Fmt, Clippy & Test)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,6 +16,8 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+      - name: Check rustfmt
+        run: cargo fmt --all -- --check
       - name: Run cargo clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Run cargo test

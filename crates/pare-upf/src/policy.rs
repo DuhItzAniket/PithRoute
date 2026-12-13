@@ -234,7 +234,8 @@ impl PruningPolicy for SnrAdaptivePruner {
 
         // 2. Enforce accuracy floor: higher required accuracy caps max allowable pruning
         // Empirical rate-distortion bound: p_cap = 1.0 - 0.5 * accuracy_floor^2
-        let accuracy_cap = (1.0 - 0.5 * ctx.accuracy_floor.clamp(0.0, 1.0).powi(2)).clamp(0.0, 0.95);
+        let accuracy_cap =
+            (1.0 - 0.5 * ctx.accuracy_floor.clamp(0.0, 1.0).powi(2)).clamp(0.0, 0.95);
         p = p.min(accuracy_cap);
 
         // 3. Enforce hard transport-block / MTU bit budget if specified

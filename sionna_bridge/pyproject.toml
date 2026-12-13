@@ -4,18 +4,19 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sionna-bridge"
-version = "0.1.0"
-description = "NVIDIA Sionna wireless channel simulator and split-AI bridge for PithRoute"
+version = "1.0.0"
+description = "PyTorch-backed NVIDIA Sionna 2.x wireless channel simulator, zero-copy SHM CSI publisher, and Split ResNet-18 bridge for PithRoute"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []
 
 [project.optional-dependencies]
-# Full GPU / NVIDIA Sionna stack (recommended on Google Colab+ / RTX GPU)
+# Full GPU / NVIDIA Sionna 2.x (PyTorch backend) stack for Google Colab+ / NVIDIA RTX GPUs
 sionna = [
     "numpy>=1.26",
-    "tensorflow>=2.16",
-    "sionna>=0.19",
+    "torch>=2.3",
+    "torchvision>=0.18",
+    "sionna>=1.0",
 ]
 dev = [
     "pytest>=8.0",

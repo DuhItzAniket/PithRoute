@@ -88,9 +88,7 @@ impl MockFadingOracle {
         if self.model == FadingModel::Awgn {
             return 0.0;
         }
-        let mixed = self
-            .seed
-            .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        let mixed = self.seed.wrapping_mul(0x9E37_79B9_7F4A_7C15)
             ^ session_id.wrapping_mul(0xBF58_476D_1CE4_E5B9)
             ^ (seq_num as u64).wrapping_mul(0x94D0_49BB_1331_11EB);
         let mut rng = ChaCha8Rng::seed_from_u64(mixed);

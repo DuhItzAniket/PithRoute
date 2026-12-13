@@ -15,7 +15,9 @@ pub enum TensorError {
         dtype: WireDType,
     },
 
-    #[error("bitmask buffer too small: need at least {need} bytes for {channels} channels, got {got}")]
+    #[error(
+        "bitmask buffer too small: need at least {need} bytes for {channels} channels, got {got}"
+    )]
     MaskTooSmall {
         need: usize,
         got: usize,

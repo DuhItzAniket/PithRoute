@@ -15,6 +15,7 @@ build/
 
 # Experiment outputs & local artifacts
 *.csv
+!docs/data/*.csv
 *.engine
 *.onnx
 .DS_Store

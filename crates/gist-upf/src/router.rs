@@ -187,7 +187,12 @@ impl GistUpf {
 
         loop {
             if let Err(err) = self
-                .step_once(&mut rx_buf, &mut mask_scratch, &mut payload_scratch, &mut tx_buf)
+                .step_once(
+                    &mut rx_buf,
+                    &mut mask_scratch,
+                    &mut payload_scratch,
+                    &mut tx_buf,
+                )
                 .await
             {
                 warn!(error = %err, "dropped malformed semantic PDU");

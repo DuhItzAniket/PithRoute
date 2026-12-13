@@ -65,7 +65,9 @@ pub enum PduError {
     #[error("unknown wire dtype: {0}")]
     UnknownDType(u8),
 
-    #[error("frame truncated: header declares {declared} bytes after header, buffer has {available}")]
+    #[error(
+        "frame truncated: header declares {declared} bytes after header, buffer has {available}"
+    )]
     TruncatedFrame { declared: usize, available: usize },
 }
 
@@ -86,7 +88,9 @@ pub enum PduError {
 /// `GistUPF` can cast incoming UDP/QUIC buffers into `&SemanticPduHeader` with zero copies
 /// and zero alignment assumptions.
 #[repr(C)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned,
+)]
 pub struct SemanticPduHeader {
     /// Protocol magic: `b"PITH"`.
     pub magic: [u8; 4],

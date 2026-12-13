@@ -68,7 +68,14 @@ mod tests {
         }
 
         let mut reconstructed = Vec::new();
-        reconstruct_tensor(&packed, shape, WireDType::F32, mask_view, &mut reconstructed).unwrap();
+        reconstruct_tensor(
+            &packed,
+            shape,
+            WireDType::F32,
+            mask_view,
+            &mut reconstructed,
+        )
+        .unwrap();
         assert_eq!(reconstructed.len(), raw.len());
 
         // Pruned channels must be zero-filled; retained channels must match exactly

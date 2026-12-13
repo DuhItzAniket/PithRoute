@@ -201,7 +201,8 @@ pub fn run_experiment(
                 let _ = hist.record((total_us * 1000.0).max(1.0) as u64);
                 retx_sum += retx;
                 bw_saved_sum += 0.0;
-                acc_sum += estimate_task_accuracy(&raw, &raw, &sensitivity, 64, link.snr_db, missed);
+                acc_sum +=
+                    estimate_task_accuracy(&raw, &raw, &sensitivity, 64, link.snr_db, missed);
             }
             EvalMode::StaticCompression => {
                 let ctx = ChannelContext {
@@ -215,14 +216,21 @@ pub fn run_experiment(
                     .unwrap();
                 let proc_us = t0.elapsed().as_nanos() as f64 / 1000.0;
 
-                let needed_slots = (packed_buf.len() as f64 / link.slot_capacity_bytes as f64).ceil();
+                let needed_slots =
+                    (packed_buf.len() as f64 / link.slot_capacity_bytes as f64).ceil();
                 let retx = (needed_slots - 1.0).max(0.0);
                 let total_us = proc_us + retx * arq_rtt_us;
                 let missed = total_us > deadline_us;
 
                 let mask_view = BitmaskView::new(&mask_buf, shape[1]);
-                reconstruct_tensor(&packed_buf, shape, WireDType::F16, mask_view, &mut recon_buf)
-                    .unwrap();
+                reconstruct_tensor(
+                    &packed_buf,
+                    shape,
+                    WireDType::F16,
+                    mask_view,
+                    &mut recon_buf,
+                )
+                .unwrap();
 
                 let _ = hist.record((total_us * 1000.0).max(1.0) as u64);
                 retx_sum += retx;
@@ -255,14 +263,21 @@ pub fn run_experiment(
                 prune_and_pack(policy_ref, &view, &ctx, &mut mask_buf, &mut packed_buf).unwrap();
                 let proc_us = t0.elapsed().as_nanos() as f64 / 1000.0;
 
-                let needed_slots = (packed_buf.len() as f64 / link.slot_capacity_bytes as f64).ceil();
+                let needed_slots =
+                    (packed_buf.len() as f64 / link.slot_capacity_bytes as f64).ceil();
                 let retx = (needed_slots - 1.0).max(0.0);
                 let total_us = proc_us + retx * arq_rtt_us;
                 let missed = total_us > deadline_us;
 
                 let mask_view = BitmaskView::new(&mask_buf, shape[1]);
-                reconstruct_tensor(&packed_buf, shape, WireDType::F16, mask_view, &mut recon_buf)
-                    .unwrap();
+                reconstruct_tensor(
+                    &packed_buf,
+                    shape,
+                    WireDType::F16,
+                    mask_view,
+                    &mut recon_buf,
+                )
+                .unwrap();
 
                 let _ = hist.record((total_us * 1000.0).max(1.0) as u64);
                 retx_sum += retx;
@@ -335,7 +350,12 @@ pub async fn run_gist_upf_stress(
             total_in_bytes += pdu.len() as u64;
 
             let (_, telemetry) = upf
-                .process_pdu(&pdu, &mut mask_scratch, &mut payload_scratch, &mut out_frame)
+                .process_pdu(
+                    &pdu,
+                    &mut mask_scratch,
+                    &mut payload_scratch,
+                    &mut out_frame,
+                )
                 .unwrap();
 
             let _ = hist.record((telemetry.processing_ns.get() as u64).max(1));

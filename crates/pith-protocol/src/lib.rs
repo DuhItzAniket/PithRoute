@@ -83,7 +83,9 @@ mod tests {
     #[test]
     fn bitmask_pack_unpack_and_iter_exact() {
         let num_channels = 259; // Non-multiple of 8 to test tail bits
-        let expected: Vec<bool> = (0..num_channels).map(|i| (i % 3 == 0) || (i % 7 == 0)).collect();
+        let expected: Vec<bool> = (0..num_channels)
+            .map(|i| (i % 3 == 0) || (i % 7 == 0))
+            .collect();
         let packed = pack_bool_mask(&expected);
         assert_eq!(packed.len(), bitmask_byte_len(num_channels));
 

@@ -3,12 +3,12 @@ pub mod quic;
 pub mod router;
 pub mod session;
 
+#[cfg(feature = "sionna-pyo3")]
+pub use oracle::PyO3SionnaOracle;
 pub use oracle::{
     shannon_slot_capacity, ChannelOracle, ChannelState, FadingModel, MockFadingOracle,
     ShmChannelOracle, ShmCsiSlot,
 };
-#[cfg(feature = "sionna-pyo3")]
-pub use oracle::PyO3SionnaOracle;
 pub use quic::{make_self_signed_quic_configs, QuicError, QuicGistUpf};
 pub use router::{build_ingress_pdu, GistUpf, RouterError, MAX_UDP_DATAGRAM};
 pub use session::{SessionState, SessionTable};
@@ -35,9 +35,15 @@ mod tests {
         let oracle = Arc::new(MockFadingOracle::new(4.0, 2026, true));
         let policy = Arc::new(SnrAdaptivePruner::default());
         let upf = Arc::new(
-            GistUpf::bind("127.0.0.1:0".parse().unwrap(), egress_addr, 0.85, oracle, policy)
-                .await
-                .unwrap(),
+            GistUpf::bind(
+                "127.0.0.1:0".parse().unwrap(),
+                egress_addr,
+                0.85,
+                oracle,
+                policy,
+            )
+            .await
+            .unwrap(),
         );
         let upf_addr = upf.local_addr().unwrap();
 
@@ -64,15 +70,7 @@ mod tests {
             }
         }
 
-        let ingress_pdu = build_ingress_pdu(
-            1001,
-            7,
-            42,
-            shape,
-            WireDType::F16,
-            500,
-            &tensor_bytes,
-        );
+        let ingress_pdu = build_ingress_pdu(1001, 7, 42, shape, WireDType::F16, 500, &tensor_bytes);
 
         let sender = UdpSocket::bind("127.0.0.1:0").await.unwrap();
         sender.send_to(&ingress_pdu, upf_addr).await.unwrap();

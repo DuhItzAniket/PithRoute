@@ -148,13 +148,13 @@ if HAS_TORCH:
 
             assert z.grad is not None
             # Taylor score per sample & channel: |sum_{h,w} z * grad|
-            scores = (z * z.grad).sum(dim=(2, 3)).abs().mean(dim=0).double()
+            scores = (z.detach() * z.grad.detach()).sum(dim=(2, 3)).abs().mean(dim=0).double()
             accum += scores
             count += 1
 
         if count == 0:
             return [1.0] * 256
-        mean_scores = (accum / count).cpu().numpy()
+        mean_scores = (accum / count).detach().cpu().numpy()
         mean_val = float(mean_scores.mean()) + 1e-12
         return [float(s / mean_val) for s in mean_scores]
 

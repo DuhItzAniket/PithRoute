@@ -2,6 +2,12 @@
 
 All notable changes to **PithRoute** are documented in this file.
 
+## [v1.1.0] — 2026-12-13
+### Visual Identity & TESSERON Ecosystem Alignment
+- Added precision vector hero banner (`assets/pithroute_banner.svg`) and end-to-end architecture schematic (`assets/pithroute_architecture.svg`) styled in NVIDIA Green (`#76B900`), Obsidian Black, Pure White, and multi-accent systems colors (`#00D4FF`, `#F59E0B`, `#A855F7`).
+- Updated `README.md` with full lineage and architecture mapping across the completed **`TESSERON`** unified 6G AI-RAN stack (`PithRoute → Oktara`, `BorrowPHY → Kymara`, `GlintSDF → Kovara`, `Ferricage → Apsidal`), removing all venue-specific references.
+- Updated repository description and full 20-tag GitHub topic set including `tesseron`, `nvidia-6g`, and `real-time-systems`.
+
 ## [v1.0.1] — 2026-12-13
 ### Polished & Documented
 - Enforced canonical `rustfmt` formatting across all Rust crates and added `cargo fmt --all -- --check` to GitHub Actions CI.

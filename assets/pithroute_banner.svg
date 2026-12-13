@@ -1,0 +1,180 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 380" width="1280" height="380" role="img" aria-label="PithRoute — Memory-Safe Zero-Copy 6G Semantic UPF in Rust">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#050709"/>
+      <stop offset="55%" stop-color="#0B1016"/>
+      <stop offset="100%" stop-color="#070C07"/>
+    </linearGradient>
+    <radialGradient id="nvGlowRight" cx="80%" cy="46%" r="44%">
+      <stop offset="0%" stop-color="#76B900" stop-opacity="0.22"/>
+      <stop offset="52%" stop-color="#00D4FF" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#050709" stop-opacity="0.0"/>
+    </radialGradient>
+    <radialGradient id="nvGlowLeft" cx="12%" cy="18%" r="38%">
+      <stop offset="0%" stop-color="#76B900" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#050709" stop-opacity="0.0"/>
+    </radialGradient>
+    <linearGradient id="topBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#76B900"/>
+      <stop offset="100%" stop-color="#9BE12B"/>
+    </linearGradient>
+    <linearGradient id="spectrumBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#76B900"/>
+      <stop offset="34%" stop-color="#00D4FF"/>
+      <stop offset="68%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#A855F7"/>
+    </linearGradient>
+    <pattern id="techGrid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1E293B" stroke-width="0.7" stroke-opacity="0.45"/>
+    </pattern>
+  </defs>
+
+  <!-- Obsidian Canvas + Precision Engineering Grid + Ambient Glows -->
+  <rect width="1280" height="380" rx="14" fill="url(#bgGrad)"/>
+  <rect width="1280" height="380" rx="14" fill="url(#techGrid)"/>
+  <rect width="1280" height="380" rx="14" fill="url(#nvGlowRight)"/>
+  <rect width="1280" height="380" rx="14" fill="url(#nvGlowLeft)"/>
+  <rect x="1" y="1" width="1278" height="378" rx="13" fill="none" stroke="#263241" stroke-width="1.5"/>
+
+  <!-- Top & Bottom Precision Accent Strips -->
+  <rect x="48" y="0" width="370" height="3.5" fill="url(#topBar)"/>
+  <rect x="48" y="376.5" width="1184" height="3.5" fill="url(#spectrumBar)" opacity="0.9"/>
+
+  <!-- LEFT COLUMN: Brand Identity, Metrics & Stack Pills -->
+  <!-- Eyebrow Pill -->
+  <rect x="52" y="36" width="388" height="28" rx="6" fill="#0F171E" stroke="#76B900" stroke-width="1.2"/>
+  <circle cx="68" cy="50" r="4.5" fill="#76B900"/>
+  <text x="82" y="54.5" font-family="Inter, Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="1.3" fill="#FFFFFF">NVIDIA 6G ECOSYSTEM</text>
+  <text x="272" y="54.5" font-family="JetBrains Mono, Consolas, monospace" font-size="11" font-weight="700" fill="#76B900">TESSERON · L3 UPF</text>
+
+  <!-- Main Wordmark -->
+  <text x="50" y="134" font-family="Inter, Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="68" font-weight="900" letter-spacing="4" fill="#FFFFFF">PITH<tspan fill="#76B900">ROUTE</tspan></text>
+
+  <!-- Subtitle -->
+  <text x="54" y="170" font-family="Inter, Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="17.5" font-weight="600" fill="#E2E8F0">Semantic-Aware 6G User Plane Function &amp; Edge Routing Engine in Rust</text>
+  <text x="54" y="197" font-family="Inter, Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#94A3B8">Zero-Copy 48B PDU Framing &#183; Sub-20 &#181;s Adaptive Tensor Pruning &#183; QUIC RFC 9221 &#183; NVIDIA Sionna 2.x</text>
+
+  <!-- 4 Empirical Telemetry Cards -->
+  <!-- Card 1: NVIDIA Green -->
+  <rect x="52" y="222" width="166" height="64" rx="8" fill="#0D131A" stroke="#76B900" stroke-width="1.3" stroke-opacity="0.85"/>
+  <text x="65" y="249" font-family="JetBrains Mono, Consolas, monospace" font-size="21" font-weight="800" fill="#76B900">9.03 &#181;s</text>
+  <text x="65" y="271" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#CBD5E1">FP32 Prune &#183; 1.4 &#181;s Recon</text>
+
+  <!-- Card 2: Electric Cyan -->
+  <rect x="230" y="222" width="166" height="64" rx="8" fill="#0D131A" stroke="#00D4FF" stroke-width="1.3" stroke-opacity="0.85"/>
+  <text x="243" y="249" font-family="JetBrains Mono, Consolas, monospace" font-size="21" font-weight="800" fill="#00D4FF">45.1 &#181;s</text>
+  <text x="243" y="271" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#CBD5E1">P99 @ 100 Sessions</text>
+
+  <!-- Card 3: Amber -->
+  <rect x="408" y="222" width="166" height="64" rx="8" fill="#0D131A" stroke="#F59E0B" stroke-width="1.3" stroke-opacity="0.85"/>
+  <text x="421" y="249" font-family="JetBrains Mono, Consolas, monospace" font-size="21" font-weight="800" fill="#FBBF24">+41.0 pp</text>
+  <text x="421" y="271" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#CBD5E1">Top-1 Acc @ 3 dB TDL-C</text>
+
+  <!-- Card 4: Violet -->
+  <rect x="586" y="222" width="166" height="64" rx="8" fill="#0D131A" stroke="#A855F7" stroke-width="1.3" stroke-opacity="0.85"/>
+  <text x="599" y="249" font-family="JetBrains Mono, Consolas, monospace" font-size="21" font-weight="800" fill="#C084FC">53.9&#215;</text>
+  <text x="599" y="271" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#CBD5E1">Lower P99 @ 9 dB LDPC</text>
+
+  <!-- Bottom Technology Pills -->
+  <g font-family="JetBrains Mono, Consolas, monospace" font-size="11" font-weight="600">
+    <rect x="52" y="310" width="96" height="26" rx="5" fill="#131B24" stroke="#475569"/>
+    <text x="100" y="327" text-anchor="middle" fill="#FFFFFF">Rust 2021</text>
+
+    <rect x="158" y="310" width="114" height="26" rx="5" fill="#111C0D" stroke="#76B900" stroke-opacity="0.75"/>
+    <text x="215" y="327" text-anchor="middle" fill="#9BE12B">Sionna 2.x</text>
+
+    <rect x="282" y="310" width="116" height="26" rx="5" fill="#131B24" stroke="#00D4FF" stroke-opacity="0.7"/>
+    <text x="340" y="327" text-anchor="middle" fill="#67E8F9">Zero-Copy</text>
+
+    <rect x="408" y="310" width="126" height="26" rx="5" fill="#131B24" stroke="#F59E0B" stroke-opacity="0.7"/>
+    <text x="471" y="327" text-anchor="middle" fill="#FDE68A">QUIC RFC 9221</text>
+
+    <rect x="544" y="310" width="110" height="26" rx="5" fill="#131B24" stroke="#A855F7" stroke-opacity="0.7"/>
+    <text x="599" y="327" text-anchor="middle" fill="#D8B4FE">PyO3 / SHM</text>
+
+    <rect x="664" y="310" width="108" height="26" rx="5" fill="#111C0D" stroke="#76B900" stroke-opacity="0.75"/>
+    <text x="718" y="327" text-anchor="middle" fill="#9BE12B">5G NR LDPC</text>
+  </g>
+
+  <!-- RIGHT COLUMN: Precision Channel-Adaptive Semantic Pruning Schematic -->
+  <!-- Outer Frame -->
+  <rect x="802" y="36" width="430" height="304" rx="12" fill="#090E14" stroke="#1E293B" stroke-width="1.5"/>
+  <text x="822" y="61" font-family="JetBrains Mono, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.2" fill="#94A3B8">SEMANTIC DATA PLANE PIPELINE</text>
+  <circle cx="1210" cy="57" r="4.5" fill="#76B900"/>
+
+  <!-- Stage 1: Incoming Dense Latent Tensor Channels -->
+  <text x="822" y="92" font-family="JetBrains Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#E2E8F0">IN: [1,256,8,8]</text>
+  <g transform="translate(822,102)">
+    <!-- 8 stylized latent channels with varying energy bars -->
+    <rect x="0" y="0" width="68" height="14" rx="3" fill="#1E293B" stroke="#76B900" stroke-width="1.2"/>
+    <rect x="2" y="2" width="58" height="10" rx="2" fill="#76B900"/>
+
+    <rect x="0" y="20" width="68" height="14" rx="3" fill="#151C24" stroke="#334155" stroke-width="1"/>
+    <rect x="2" y="22" width="14" height="10" rx="2" fill="#334155"/>
+
+    <rect x="0" y="40" width="68" height="14" rx="3" fill="#1E293B" stroke="#00D4FF" stroke-width="1.2"/>
+    <rect x="2" y="42" width="52" height="10" rx="2" fill="#00D4FF"/>
+
+    <rect x="0" y="60" width="68" height="14" rx="3" fill="#151C24" stroke="#334155" stroke-width="1"/>
+    <rect x="2" y="62" width="10" height="10" rx="2" fill="#334155"/>
+
+    <rect x="0" y="80" width="68" height="14" rx="3" fill="#1E293B" stroke="#76B900" stroke-width="1.2"/>
+    <rect x="2" y="82" width="62" height="10" rx="2" fill="#9BE12B"/>
+
+    <rect x="0" y="100" width="68" height="14" rx="3" fill="#151C24" stroke="#334155" stroke-width="1"/>
+    <rect x="2" y="102" width="18" height="10" rx="2" fill="#334155"/>
+
+    <rect x="0" y="120" width="68" height="14" rx="3" fill="#1E293B" stroke="#F59E0B" stroke-width="1.2"/>
+    <rect x="2" y="122" width="46" height="10" rx="2" fill="#F59E0B"/>
+
+    <rect x="0" y="140" width="68" height="14" rx="3" fill="#151C24" stroke="#334155" stroke-width="1"/>
+    <rect x="2" y="142" width="12" height="10" rx="2" fill="#334155"/>
+  </g>
+  <text x="822" y="274" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="10" fill="#94A3B8">32 KiB FP16</text>
+
+  <!-- Arrows IN -> UPF Core -->
+  <line x1="896" y1="178" x2="932" y2="178" stroke="#76B900" stroke-width="2"/>
+  <polygon points="932,173 941,178 932,183" fill="#76B900"/>
+
+  <!-- Stage 2: GistUPF + PareUPF Core Box -->
+  <rect x="944" y="102" width="132" height="152" rx="10" fill="#0F1912" stroke="#76B900" stroke-width="1.8"/>
+  <text x="1010" y="126" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="13" font-weight="800" fill="#FFFFFF">GIST-UPF</text>
+  <text x="1010" y="143" text-anchor="middle" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#9BE12B">Lock-Free DashMap</text>
+
+  <line x1="958" y1="156" x2="1062" y2="156" stroke="#263B24" stroke-width="1"/>
+
+  <text x="1010" y="177" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="13" font-weight="800" fill="#00D4FF">PARE-UPF</text>
+  <text x="1010" y="194" text-anchor="middle" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#CBD5E1">L2 · SNR · Taylor</text>
+  <rect x="960" y="206" width="100" height="32" rx="5" fill="#0A1017" stroke="#00D4FF" stroke-width="1" stroke-opacity="0.7"/>
+  <text x="1010" y="220" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="9.5" font-weight="700" fill="#67E8F9">p(SNR) Adaptive</text>
+  <text x="1010" y="232" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="9" fill="#94A3B8">0-Copy Bytes</text>
+
+  <!-- Live CSI Oracle Feed (Bottom into Core) -->
+  <rect x="926" y="280" width="168" height="44" rx="7" fill="#131020" stroke="#A855F7" stroke-width="1.4"/>
+  <text x="1010" y="299" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#D8B4FE">32B SHM CSI / SIONNA</text>
+  <text x="1010" y="314" text-anchor="middle" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#94A3B8">Live SNR &amp; TBS (&lt; 50 ns)</text>
+  <line x1="1010" y1="280" x2="1010" y2="262" stroke="#A855F7" stroke-width="1.8" stroke-dasharray="4,2"/>
+  <polygon points="1005,263 1010,254 1015,263" fill="#A855F7"/>
+
+  <!-- Arrows Core -> Sparse Out -->
+  <line x1="1076" y1="178" x2="1110" y2="178" stroke="#00D4FF" stroke-width="2"/>
+  <polygon points="1110,173 1119,178 1110,183" fill="#00D4FF"/>
+
+  <!-- Stage 3: Compact Sparse PDU Output -->
+  <text x="1122" y="92" font-family="JetBrains Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#FBBF24">OUT: SPARSE</text>
+  <!-- 48B Header Pill -->
+  <rect x="1122" y="102" width="90" height="24" rx="4" fill="#16202A" stroke="#00D4FF" stroke-width="1.2"/>
+  <text x="1167" y="118" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="9.5" font-weight="700" fill="#67E8F9">48B PITH HDR</text>
+  <!-- 32B Bitmask Row -->
+  <rect x="1122" y="132" width="90" height="22" rx="4" fill="#1A1508" stroke="#F59E0B" stroke-width="1.2"/>
+  <text x="1167" y="147" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="9.5" font-weight="700" fill="#FDE68A">10101010 MASK</text>
+  <!-- Retained Packed Channels (4 of 8 => 50%+ saved) -->
+  <g transform="translate(1122,162)">
+    <rect x="0" y="0" width="90" height="16" rx="3" fill="#76B900"/>
+    <rect x="0" y="22" width="90" height="16" rx="3" fill="#00D4FF"/>
+    <rect x="0" y="44" width="90" height="16" rx="3" fill="#9BE12B"/>
+    <rect x="0" y="66" width="90" height="16" rx="3" fill="#F59E0B"/>
+  </g>
+  <text x="1167" y="264" text-anchor="middle" font-family="JetBrains Mono, Consolas, monospace" font-size="10" font-weight="700" fill="#76B900">-65.6% BW</text>
+  <text x="1167" y="278" text-anchor="middle" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="9.5" fill="#94A3B8">QUIC 9221 / UDP</text>
+</svg>

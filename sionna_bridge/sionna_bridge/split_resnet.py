@@ -297,6 +297,8 @@ if HAS_TORCH:
                         inst_snr = get_channel_snr(1, seq, snr_db, channel_model=channel_model, seed=seed)
                         slot_cap = shannon_slot_capacity(inst_snr, ref_slot_bytes=full_bytes)
 
+                        # `inst_snr` already incorporates 3GPP TDL-C/Rayleigh fading; pass AWGN at `inst_snr`
+                        # to Sionna 5G NR LDPC to avoid double-fading.
                         z_recon_fp16, tx_bytes, proc_us, ber = _prune_and_reconstruct_rust_or_torch(
                             z_fp16,
                             policy=mode,
@@ -304,7 +306,7 @@ if HAS_TORCH:
                             slot_cap_bytes=slot_cap,
                             sensitivity_weights=sensitivity_weights,
                             use_sionna_channel=use_sionna_channel,
-                            channel_model=channel_model,
+                            channel_model="awgn",
                             seed=seed + seq,
                             use_ldpc=use_ldpc,
                         )

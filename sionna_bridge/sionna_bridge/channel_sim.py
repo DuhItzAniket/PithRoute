@@ -81,6 +81,25 @@ def get_channel_snr(
     return float(base_snr_db + fading_db)
 
 
+from functools import lru_cache
+
+
+@lru_cache(maxsize=8)
+def _get_sionna_phy_blocks(use_ldpc: bool, k_cb: int = 1024, n_cb: int = 2048):
+    """Cache compiled Sionna 5G NR LDPC & QAM blocks to avoid rebuilding H matrices per packet."""
+    phy = sionna.phy
+    mapper = phy.mapping.Mapper("qam", 2)
+    demapper = phy.mapping.Demapper("app", "qam", 2)
+    awgn = phy.channel.AWGN()
+    if use_ldpc:
+        encoder = phy.fec.ldpc.LDPC5GEncoder(k_cb, n_cb)
+        decoder = phy.fec.ldpc.LDPC5GDecoder(encoder, hard_out=True)
+    else:
+        encoder = None
+        decoder = None
+    return encoder, decoder, mapper, demapper, awgn
+
+
 def _simulate_with_sionna_torch(
     payload_bytes: bytes,
     snr_db: float,
@@ -89,7 +108,6 @@ def _simulate_with_sionna_torch(
     use_ldpc: bool,
 ) -> Tuple[bytes, float, float]:
     """Run physical-layer transmission through PyTorch-backed NVIDIA Sionna (`sionna.phy`)."""
-    # Seed PyTorch, NumPy, and Sionna's global RNG for exact reproducibility
     torch.manual_seed(seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
@@ -105,65 +123,57 @@ def _simulate_with_sionna_torch(
     if n_bits == 0:
         return b"", 0.0, float(snr_db)
 
-    phy = sionna.phy
     num_bits_per_symbol = 2  # QPSK
+    k_cb = 1024
+    n_cb = 2048  # Rate 1/2 5G NR LDPC
+    encoder, decoder, mapper, demapper, awgn = _get_sionna_phy_blocks(use_ldpc, k_cb, n_cb)
 
-    # 5G NR LDPC max codeblock info length is 8448 bits; segment larger payloads into codeblocks
-    if use_ldpc:
-        max_k = 4096
-        num_blocks = math.ceil(n_bits / max_k)
-        k_cb = max(32, math.ceil(n_bits / num_blocks))
-        pad_info = num_blocks * k_cb - n_bits
-        if pad_info:
-            tx_padded = np.pad(tx_bits_np, (0, pad_info))
+    with torch.no_grad():
+        if use_ldpc:
+            num_blocks = math.ceil(n_bits / k_cb)
+            pad_info = num_blocks * k_cb - n_bits
+            tx_padded = np.pad(tx_bits_np, (0, pad_info)) if pad_info else tx_bits_np
+            bits_t = torch.tensor(
+                tx_padded.reshape(num_blocks, k_cb), dtype=torch.float32, device=device
+            )
+            coded = encoder(bits_t)
         else:
-            tx_padded = tx_bits_np
-        bits_t = torch.tensor(tx_padded.reshape(num_blocks, k_cb), dtype=torch.float32, device=device)
+            coded = torch.tensor(tx_bits_np.reshape(1, n_bits), dtype=torch.float32, device=device)
 
-        n_cb = k_cb * 2  # Rate 1/2 5G NR LDPC
-        encoder = phy.fec.ldpc.LDPC5GEncoder(k_cb, n_cb)
-        decoder = phy.fec.ldpc.LDPC5GDecoder(encoder, hard_out=True)
-        coded = encoder(bits_t)
-    else:
-        coded = torch.tensor(tx_bits_np.reshape(1, n_bits), dtype=torch.float32, device=device)
+        pad_sym = int(coded.shape[-1] % num_bits_per_symbol)
+        if pad_sym:
+            coded = torch.nn.functional.pad(coded, (0, num_bits_per_symbol - pad_sym))
 
-    pad_sym = int(coded.shape[-1] % num_bits_per_symbol)
-    if pad_sym:
-        coded = torch.nn.functional.pad(coded, (0, num_bits_per_symbol - pad_sym))
+        x = mapper(coded)
+        snr_lin = 10.0 ** (snr_db / 10.0)
+        no = torch.tensor(1.0 / snr_lin, dtype=torch.float32, device=device)
 
-    mapper = phy.mapping.Mapper("qam", num_bits_per_symbol)
-    demapper = phy.mapping.Demapper("app", "qam", num_bits_per_symbol)
-    awgn = phy.channel.AWGN()
+        if channel_model.lower() != "awgn":
+            g = torch.Generator(device="cpu").manual_seed(_mix_seed(seed, 0x5104A, n_bits))
+            h_re = torch.randn((1, 1), generator=g, dtype=torch.float32) * math.sqrt(0.5)
+            h_im = torch.randn((1, 1), generator=g, dtype=torch.float32) * math.sqrt(0.5)
+            h = torch.complex(h_re, h_im).to(x.device)
+            y = awgn(x * h, no)
+            y_eq = y / h
+            h_power = float(torch.real(h * torch.conj(h)).item())
+            eff_snr_db = float(snr_db + 10.0 * math.log10(max(h_power, 1e-6)))
+            no_eff = torch.tensor(
+                1.0 / (10.0 ** (eff_snr_db / 10.0)), dtype=torch.float32, device=x.device
+            )
+        else:
+            y_eq = awgn(x, no)
+            eff_snr_db = float(snr_db)
+            no_eff = no
 
-    x = mapper(coded)
-    snr_lin = 10.0 ** (snr_db / 10.0)
-    no = torch.tensor(1.0 / snr_lin, dtype=torch.float32, device=device)
+        llr = demapper(y_eq, no_eff)
+        if pad_sym:
+            llr = llr[..., :-pad_sym]
 
-    if channel_model.lower() != "awgn":
-        # Flat Rayleigh block fading coefficient h ~ CN(0, 1)
-        g = torch.Generator(device="cpu").manual_seed(_mix_seed(seed, 0x5104A, n_bits))
-        h_re = torch.randn((1, 1), generator=g, dtype=torch.float32) * math.sqrt(0.5)
-        h_im = torch.randn((1, 1), generator=g, dtype=torch.float32) * math.sqrt(0.5)
-        h = torch.complex(h_re, h_im).to(x.device)
-        y = awgn(x * h, no)
-        y_eq = y / h
-        h_power = float(torch.real(h * torch.conj(h)).item())
-        eff_snr_db = float(snr_db + 10.0 * math.log10(max(h_power, 1e-6)))
-        no_eff = torch.tensor(1.0 / (10.0 ** (eff_snr_db / 10.0)), dtype=torch.float32, device=x.device)
-    else:
-        y_eq = awgn(x, no)
-        eff_snr_db = float(snr_db)
-        no_eff = no
-
-    llr = demapper(y_eq, no_eff)
-    if pad_sym:
-        llr = llr[..., :-pad_sym]
-
-    if use_ldpc:
-        rx_bits_t = decoder(llr)
-        rx_bits = rx_bits_t.detach().cpu().numpy().reshape(-1)[:n_bits].astype(np.uint8)
-    else:
-        rx_bits = (llr.detach().cpu().numpy().reshape(-1)[:n_bits] > 0.0).astype(np.uint8)
+        if use_ldpc:
+            rx_bits_t = decoder(llr)
+            rx_bits = rx_bits_t.detach().cpu().numpy().reshape(-1)[:n_bits].astype(np.uint8)
+        else:
+            rx_bits = (llr.detach().cpu().numpy().reshape(-1)[:n_bits] > 0.0).astype(np.uint8)
 
     tx_bits_u8 = tx_bits_np.astype(np.uint8)
     ber = float(np.mean(tx_bits_u8 != rx_bits))

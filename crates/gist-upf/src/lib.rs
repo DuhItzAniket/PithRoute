@@ -1,4 +1,7 @@
+#![deny(clippy::undocumented_unsafe_blocks)]
+
 pub mod oracle;
+pub mod pfcp;
 pub mod quic;
 pub mod router;
 pub mod session;
@@ -9,6 +12,7 @@ pub use oracle::{
     shannon_slot_capacity, ChannelOracle, ChannelState, FadingModel, MockFadingOracle,
     ShmChannelOracle, ShmCsiSlot,
 };
+pub use pfcp::{FarRule, PdrRule, PfcpTable, QerRule};
 pub use quic::{make_self_signed_quic_configs, QuicError, QuicGistUpf};
 pub use router::{build_ingress_pdu, GistUpf, RouterError, MAX_UDP_DATAGRAM};
 pub use session::{SessionState, SessionTable};

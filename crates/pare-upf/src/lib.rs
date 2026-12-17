@@ -1,11 +1,19 @@
+#![forbid(unsafe_code)]
+
 pub mod codec;
 pub mod policy;
+pub mod rd;
 pub mod tensor;
 
-pub use codec::{pack_pruned_tensor, prune_and_pack, reconstruct_tensor};
+pub use codec::{
+    pack_pruned_tensor, prune_and_pack, reconstruct_tensor, reconstruct_tensor_mean_compensated,
+};
 pub use policy::{
     ChannelContext, MagnitudePruner, PruningDecision, PruningPolicy, SensitivityPruner,
     SnrAdaptivePruner,
+};
+pub use rd::{
+    pack_pruned_f16_as_int8, reconstruct_int8_to_f16, LagrangianRdPruner, RdOperatingPoint,
 };
 pub use tensor::{TensorError, TensorView};
 
@@ -123,5 +131,78 @@ mod tests {
         let dec = prune_and_pack(&pruner, &view, &low_snr_ctx, &mut mask, &mut packed).unwrap();
         assert!(dec.retained_channels < 256);
         assert_eq!(packed.len(), dec.retained_channels * 8 * 8 * 2);
+    }
+
+    #[test]
+    fn lagrangian_rd_int8_and_mean_shift_compensation_reduce_mse() {
+        let shape = [1, 32, 8, 8];
+        // Create non-zero-mean activations (mean = 1.5 + 0.05*ch) like post-ReLU ResNet maps
+        let mut raw = Vec::with_capacity(32 * 64 * 2);
+        let mut means = Vec::with_capacity(32);
+        for ch in 0..32 {
+            let mu = 1.5 + (ch as f32) * 0.05;
+            means.push(mu);
+            for s in 0..64 {
+                let jitter = ((s as f32) - 31.5) * 0.002;
+                raw.extend_from_slice(&f16::from_f32(mu + jitter).to_le_bytes());
+            }
+        }
+        let view = TensorView::new(&raw, shape, WireDType::F16).unwrap();
+
+        let rd = LagrangianRdPruner::default();
+        let low_snr_ctx = ChannelContext {
+            snr_db: 2.0,
+            target_bit_budget_bytes: Some(1_024),
+            accuracy_floor: 0.85,
+            deadline_us: 500,
+            sensitivity_weights: None,
+        };
+        let op = rd.solve_operating_point(&view, &low_snr_ctx);
+        assert_eq!(
+            op.wire_dtype,
+            WireDType::I8,
+            "tight bit-budget at 2 dB should pick INT8 quantization"
+        );
+
+        let mut mask = vec![0u8; 4];
+        let dec = rd.select_channels(&view, &low_snr_ctx, &mut mask);
+        let mask_view = BitmaskView::new(&mask, 32);
+
+        let mut int8_packed = Vec::new();
+        let bytes_written = pack_pruned_f16_as_int8(&view, mask_view, &mut int8_packed).unwrap();
+        assert_eq!(bytes_written, dec.retained_channels * (2 + 64));
+
+        // Compare naive zero-fill vs BatchNorm mean-shift compensation MSE
+        let mut recon_zero = Vec::new();
+        let mut recon_mean = Vec::new();
+        reconstruct_int8_to_f16(&int8_packed, shape, mask_view, None, &mut recon_zero).unwrap();
+        reconstruct_int8_to_f16(
+            &int8_packed,
+            shape,
+            mask_view,
+            Some(&means),
+            &mut recon_mean,
+        )
+        .unwrap();
+
+        let mse = |a: &[u8], b: &[u8]| -> f64 {
+            a.as_chunks::<2>()
+                .0
+                .iter()
+                .zip(b.as_chunks::<2>().0.iter())
+                .map(|(&x, &y)| {
+                    let d = f16::from_le_bytes(x).to_f32() as f64
+                        - f16::from_le_bytes(y).to_f32() as f64;
+                    d * d
+                })
+                .sum::<f64>()
+                / (a.len() / 2) as f64
+        };
+        let mse_zero = mse(&raw, &recon_zero);
+        let mse_mean = mse(&raw, &recon_mean);
+        assert!(
+            mse_mean < mse_zero * 0.05,
+            "mean-shift MSE ({mse_mean:.6}) should be >20x lower than zero-fill MSE ({mse_zero:.6})"
+        );
     }
 }

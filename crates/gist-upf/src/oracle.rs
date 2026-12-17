@@ -265,7 +265,7 @@ impl ChannelOracle for PyO3SionnaOracle {
     fn query_link(&self, session_id: u64, seq_num: u32) -> ChannelState {
         use pyo3::prelude::*;
 
-        let snr_db = Python::with_gil(|py| -> PyResult<f32> {
+        let snr_db = Python::attach(|py| -> PyResult<f32> {
             let module = py.import("sionna_bridge.channel_sim")?;
             let val: f32 = module
                 .getattr("get_channel_snr")?

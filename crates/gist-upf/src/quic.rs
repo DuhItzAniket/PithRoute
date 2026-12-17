@@ -198,6 +198,37 @@ impl QuicGistUpf {
         conn.send_datagram(pruned_frame)?;
         Ok((conn, telemetry))
     }
+
+    /// Continuously prune and echo/forward all incoming RFC 9221 unreliable datagrams on one
+    /// active QUIC session using reusable scratch buffers (zero head-of-line blocking).
+    pub async fn serve_session(self: Arc<Self>, conn: quinn::Connection) -> usize {
+        let mut mask_scratch = Vec::with_capacity(64);
+        let mut payload_scratch = Vec::with_capacity(2048);
+        let mut served = 0usize;
+
+        while let Ok(raw) = conn.read_datagram().await {
+            if let Ok((pruned_frame, _telemetry)) =
+                self.prune_datagram(&raw, &mut mask_scratch, &mut payload_scratch)
+            {
+                if conn.send_datagram(pruned_frame).is_ok() {
+                    served += 1;
+                }
+            }
+        }
+        served
+    }
+
+    /// Run a concurrent multi-session QUIC RFC 9221 Semantic UPF server spawning one async task per session.
+    pub async fn serve_forever(self: Arc<Self>) {
+        while let Some(incoming) = self.endpoint.accept().await {
+            let upf = Arc::clone(&self);
+            tokio::spawn(async move {
+                if let Ok(conn) = incoming.await {
+                    upf.serve_session(conn).await;
+                }
+            });
+        }
+    }
 }
 
 #[cfg(test)]

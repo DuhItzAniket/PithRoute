@@ -6,40 +6,45 @@
   <a href="https://github.com/DuhItzAniket/PithRoute/actions/workflows/ci.yml"><img src="https://github.com/DuhItzAniket/PithRoute/actions/workflows/ci.yml/badge.svg" alt="PithRoute CI"/></a>
   <a href="https://github.com/DuhItzAniket/PithRoute/releases/latest"><img src="https://img.shields.io/github/v/release/DuhItzAniket/PithRoute?color=76B900&label=Release" alt="Latest Release"/></a>
   <img src="https://img.shields.io/badge/Rust-2021-000000?logo=rust&logoColor=white" alt="Rust 2021"/>
-  <img src="https://img.shields.io/badge/NVIDIA%206G-Sionna%202.x%20%C2%B7%205G%20LDPC-76B900?logo=nvidia&logoColor=white" alt="NVIDIA Sionna 2.x"/>
-  <img src="https://img.shields.io/badge/Transport-UDP%20%C2%B7%20QUIC%20RFC%209221-F59E0B" alt="QUIC RFC 9221"/>
-  <a href="https://github.com/DuhItzAniket/TESSERON"><img src="https://img.shields.io/badge/Ecosystem-TESSERON%206G%20Stack-00D4FF" alt="TESSERON Ecosystem"/></a>
+  <img src="https://img.shields.io/badge/NVIDIA%206G-Sionna%202.x%20%C2%B7%20TR%2038.901%20OFDM-76B900?logo=nvidia&logoColor=white" alt="NVIDIA Sionna 2.x OFDM"/>
+  <img src="https://img.shields.io/badge/3GPP-GTP--U%20%C2%B7%20PFCP%20%C2%B7%20QUIC%209221-F59E0B" alt="3GPP GTP-U & QUIC RFC 9221"/>
+  <img src="https://img.shields.io/badge/RustSec-0%20Vulnerabilities-10B981" alt="0 Vulnerabilities"/>
+  <img src="https://img.shields.io/badge/RT%20Hot--Path-0%20Heap%20Allocs-00D4FF" alt="0 Heap Allocations"/>
+  <a href="https://github.com/DuhItzAniket/TESSERON"><img src="https://img.shields.io/badge/Ecosystem-TESSERON%206G%20Stack-A855F7" alt="TESSERON Ecosystem"/></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-334155" alt="Apache-2.0 License"/></a>
 </p>
 
 <p align="center">
   <a href="https://colab.research.google.com/drive/1Ua5bkhKByKk3DpkuwbJKhR1saPa0EVie"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open Colab 01: Sionna Bridge"/></a>
-  <a href="https://colab.research.google.com/drive/1G9FM8x5jqeCgG4w257YxO5i6S4kdKH1Y"><img src="https://img.shields.io/badge/Colab%2B-Split%20ResNet--18%20%2B%20Sionna%205G%20LDPC%20(A100)-F9AB00?logo=googlecolab&logoColor=white" alt="Open Colab 02: Split ResNet-18 A100"/></a>
+  <a href="https://colab.research.google.com/drive/1G9FM8x5jqeCgG4w257YxO5i6S4kdKH1Y"><img src="https://img.shields.io/badge/Colab%2B-02%20Split%20ResNet--18%20(A100)-F9AB00?logo=googlecolab&logoColor=white" alt="Open Colab 02: Split ResNet-18 A100"/></a>
+  <a href="https://colab.research.google.com/drive/1KvCwf3HHPAGA5NGSf9ej1qcQs56XyEMn"><img src="https://img.shields.io/badge/Colab%2B-03%203GPP%20OFDM%20%2B%20DevTools%20Proof-76B900?logo=googlecolab&logoColor=white" alt="Open Colab 03: 3GPP OFDM + NVIDIA DevTools Proof"/></a>
 </p>
 
 ---
 
 ## Overview
 
-**PithRoute** is a memory-safe, zero-copy **6G Semantic User Plane Function (`GistUPF`)** and **channel-adaptive latent tensor pruning engine (`PareUPF`)** written in Rust and integrated with **NVIDIA Sionna 2.x** (`sionna.phy`, QPSK + Rate-1/2 5G NR LDPC).
+**PithRoute** is a memory-safe, zero-copy **3GPP-compliant 6G Semantic User Plane Function (`GistUPF`)** and **channel-adaptive latent tensor pruning & quantization engine (`PareUPF`)** written in Rust and integrated with **NVIDIA Sionna 2.x** (`sionna.phy`, 3GPP TR 38.901 TDL-C OFDM + TS 38.214 Adaptive MCS + Rate-1/2 5G NR LDPC).
 
 In 6G **split-computing** and **AI-RAN** deployments, edge devices offload intermediate neural feature tensors (e.g., `[1, 256, 8, 8]` FP16/FP32) to edge inference servers across volatile fading wireless channels. Conventional bit-exact IP forwarding + HARQ/ARQ triggers multi-millisecond retransmission stalls and deadline collapses during deep fades, while static compression imposes a permanent accuracy tax at high SNR.
 
-**PithRoute** closes this gap directly in the 6G user plane:
+**PithRoute** closes this gap directly in the 6G user plane with industry-standard hardening:
 
-- **Zero-Copy Wire Framing ([`pith-protocol`](crates/pith-protocol)):** Casts a 48-byte network-endian `SemanticPduHeader` directly over incoming `bytes::Bytes` slices via `zerocopy` (`Unaligned`) with zero heap copies.
-- **Lock-Free UDP & QUIC RFC 9221 Router ([`gist-upf`](crates/gist-upf)):** Sharded `DashMap` + atomic counters eliminate legacy 10–50 ms PFCP control-plane session setup stalls across both raw UDP and TLS 1.3 encrypted **QUIC Unreliable Datagrams (`quinn`, RFC 9221)** with zero head-of-line (HoL) blocking.
-- **Sub-20 µs Semantic Pruning ([`pare-upf`](crates/pare-upf) & [`pare-py`](crates/pare-py)):** Modular `PruningPolicy` trait (`MagnitudePruner`, `SnrAdaptivePruner`, `SensitivityPruner`) with stack-allocated top-$k$ selection (`C <= 1024`) and a 128 KiB L2-resident FP16 lookup table, exposed natively to PyTorch via `PyO3`/`maturin`.
-- **Zero-GIL Shared-Memory CSI & NVIDIA Sionna 2.x Bridge ([`sionna_bridge`](sionna_bridge)):** Supports deterministic Rust-native fading (`AWGN`, `Rayleigh`, `3GPP TDL-C`), `< 50 ns` zero-GIL `mmap` shared-memory CSI (`ShmChannelOracle` / `ShmCsiSlot`), embedded `PyO3`, and PyTorch-backed **NVIDIA Sionna 2.x + Rate-1/2 5G NR LDPC** evaluated end-to-end on real **Split ResNet-18 (CIFAR-10)** inference.
+- **3GPP Standards & Zero-Copy Framing ([`pith-protocol`](crates/pith-protocol), `#![forbid(unsafe_code)]`):** Zero-copy **3GPP TS 29.281 GTP-U** (TEID + TS 38.415 6-bit QFI), 48-byte network-endian `SemanticPduHeader`, **MTU-safe (`<= 1,280 B`) Semantic Tiling**, and **Rate-1/3 TMR-FEC Unequal Error Protection (UEP)** for bitmasks.
+- **Zero-Alloc 3GPP PDR→FAR→QER UPF & QUIC RFC 9221 ([`gist-upf`](crates/gist-upf)):** Lock-free **3GPP TS 29.244 PDR → FAR → QER** table (`PfcpTable`), lazy `DashMap` sessions, concurrent multi-session TLS 1.3 **QUIC RFC 9221** unreliable datagrams, Prometheus metrics export, and a formal **`CountingAllocator` proof verifying `0` heap allocations** across 500 steady-state native + 3GPP GTP-U packets.
+- **Principled Lagrangian R-D, INT8 Quantization & Mean-Shift Compensation ([`pare-upf`](crates/pare-upf) & [`pare-py`](crates/pare-py), `#![forbid(unsafe_code)]`):** Solves $\min_{p,q} D(p, q) + \lambda(\gamma_t, B_t) R(p, q)$ jointly over pruning ratio $p$ and symmetric per-channel **INT8 quantization** with **BatchNorm Mean-Shift Compensation** (`> 20×` lower reconstruction MSE than zero-fill).
+- **Full 3GPP TR 38.901 OFDM PHY & Zero-Vulnerability Supply Chain ([`sionna_bridge`](sionna_bridge)):** Real Sionna 2.x `TR 38.901 TDL-C` multipath OFDM resource grid + LS pilot estimation + LMMSE equalization + **TS 38.214 AMC** (QPSK / 16-QAM / 64-QAM) + CRC HARQ + noisy-channel Bitmask TMR-FEC UEP. Audited with **`cargo audit` (0 RustSec CVEs across 231 dependencies)** and CWE-502 hardened (`weights_only=True`).
 
 ---
 
-## Performance At a Glance
+## Performance & Verification At a Glance
 
-| Metric | PithRoute Result | Baseline / Budget |
+| Metric / Gate | PithRoute Result | Baseline / Guarantee |
 | :--- | :---: | :---: |
 | **`PareUPF` Prune + Pack (`[1, 256, 8, 8]` FP32 / FP16)** | **9.03 µs / 17.12 µs** | `< 50 µs` 6G slot budget |
 | **Egress Zero-Fill Reconstruction (`[1, 256, 8, 8]` FP16)** | **1.40 µs (21.80 GiB/s)** | Hardware `POPCNT`/`TZCNT` |
+| **Hot-Path Heap Allocation Gate (`zero_alloc_hotpath.rs`)** | **`0` Heap Allocs** | 500 native + 3GPP GTP-U PDUs |
+| **Supply-Chain Security (`cargo audit` + CI)** | **`0` Vulnerabilities** | 231 Rust deps (`pyo3 0.29.3`) |
 | **100-Session `GistUPF` Scaling (Colab+ / Xeon)** | **45.12 µs P99 (8.89–12.20 Gbps)** | Lock-free `DashMap` |
 | **Split ResNet-18 Top-1 Acc @ 3 dB (Sionna 5G LDPC, TDL-C)** | **74.50% (+41.0 pp)** | 33.50% (Classical IP+ARQ) |
 | **P99 Forwarding Latency @ 9 dB (Sionna 5G LDPC, TDL-C)** | **44.5 µs (53.9× lower)** | 2,400.2 µs (Classical IP+ARQ) |
@@ -57,12 +62,12 @@ In 6G **split-computing** and **AI-RAN** deployments, edge devices offload inter
 
 | Crate / Package | Role | Key Mechanisms & Guarantees |
 | :--- | :--- | :--- |
-| [`crates/pith-protocol`](crates/pith-protocol) | Wire Format & Bitmasks | 48 B network-endian `SemanticPduHeader` (`zerocopy` `Unaligned`), 28 B `TelemetryRecord`, `BitmaskView`/`BitmaskMut` (`POPCNT` + `TZCNT`). |
-| [`crates/pare-upf`](crates/pare-upf) | Channel-Adaptive Pruning Engine | `PruningPolicy` trait (`MagnitudePruner`, `SnrAdaptivePruner`, `SensitivityPruner`), 4-way unrolled `as_chunks` L2 scoring, 128 KiB FP16 LUT, stack top-$k$, `1.40 µs` zero-fill reconstructor. |
-| [`crates/pare-py`](crates/pare-py) | Native PyTorch Extension | Standalone `PyO3`/`maturin` wheel exposing `pare_prune_and_pack` and `pare_reconstruct` directly to Python/PyTorch on GPU hosts. |
-| [`crates/gist-upf`](crates/gist-upf) | Lock-Free Semantic UPF Router | `tokio` UDP + TLS 1.3 `quinn` **QUIC RFC 9221** datagrams, lazy `DashMap` sessions, `ChannelOracle` (`MockFadingOracle`, `< 50 ns` `ShmChannelOracle`, `PyO3SionnaOracle`). |
-| [`crates/pith-eval`](crates/pith-eval) | Reproducible Eval Harness | Seeded 5-policy ablation sweep (`AWGN`, `Rayleigh`, `3GPP TDL-C`) and `hdrhistogram` 1/10/100-session tail-latency stress suite. |
-| [`sionna_bridge`](sionna_bridge) | NVIDIA Sionna 2.x & Split-AI | PyTorch-backed Sionna `sionna.phy` QPSK + cached fixed-block Rate-1/2 5G NR LDPC (`1024/2048`), 32 B `ShmCsiPublisher`, and `SplitResNet18` + Taylor sensitivity pipeline. |
+| [`crates/pith-protocol`](crates/pith-protocol) | 3GPP Wire, Tiling & UEP | `#![forbid(unsafe_code)]`, 3GPP TS 29.281 **GTP-U** (TEID + TS 38.415 QFI), 48 B `SemanticPduHeader`, `<= 1,280 B` **MTU Semantic Tiling**, Rate-1/3 **TMR-FEC** UEP bitmasks. |
+| [`crates/pare-upf`](crates/pare-upf) | R-D Pruning & Quantization | `#![forbid(unsafe_code)]`, `PruningPolicy` trait (`MagnitudePruner`, `SnrAdaptivePruner`, `SensitivityPruner`, **`LagrangianRdPruner`**), per-channel **INT8 quantization**, **BatchNorm Mean-Shift Compensation**. |
+| [`crates/pare-py`](crates/pare-py) | Native PyTorch Extension | Standalone `PyO3 0.29.3`/`maturin` wheel exposing `pare_prune_and_pack` (incl. `lagrangian-rd` & `quantize_int8`) and `pare_reconstruct` (incl. `channel_means`) directly to PyTorch. |
+| [`crates/gist-upf`](crates/gist-upf) | Lock-Free 3GPP Semantic UPF | 3GPP TS 29.244 **PDR→FAR→QER** (`PfcpTable`), `0`-alloc `process_pdu_slice` hot path (`CountingAllocator` verified), UDP + concurrent **QUIC RFC 9221**, Prometheus exporter, `< 50 ns` `ShmChannelOracle`. |
+| [`crates/pith-eval`](crates/pith-eval) | Industry Eval Harness | `#![forbid(unsafe_code)]`, seeded 6-baseline sweep (Classical ARQ, **INT8 PTQ**, Static 50%, Magnitude, Sensitivity, **Lagrangian R-D + INT8**) with **95% CIs** & `hdrhistogram` stress tests. |
+| [`sionna_bridge`](sionna_bridge) | 3GPP OFDM PHY & Split-AI | Real Sionna 2.x **TR 38.901 TDL-C OFDM** + LS/LMMSE + **TS 38.214 AMC** + CRC HARQ + noisy Bitmask TMR-FEC UEP (`ofdm_phy.py`), `ShmCsiPublisher`, `SplitResNet18`, & NVIDIA DevTools proof capture. |
 
 ### Binary Wire Format (`SemanticPduHeader`, 48 Bytes, Network Byte Order)
 

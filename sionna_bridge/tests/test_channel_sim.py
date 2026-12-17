@@ -60,3 +60,39 @@ def test_split_resnet_shannon_capacity():
     cap_high = shannon_slot_capacity(18.0, ref_slot_bytes=32_768)
     assert cap_low < cap_ref < cap_high
     assert abs(cap_ref - 32_768) <= 2
+
+
+def test_3gpp_amc_tmr_fec_uep_and_harq_ofdm_link():
+    from sionna_bridge.ofdm_phy import (
+        select_3gpp_mcs,
+        simulate_3gpp_ofdm_uep_transmission,
+        tmr_fec_decode_bytes,
+        tmr_fec_encode_bytes,
+    )
+
+    m_low = select_3gpp_mcs(-2.0)
+    m_mid = select_3gpp_mcs(9.0)
+    m_high = select_3gpp_mcs(18.0)
+    assert m_low.modulation_name == "QPSK"
+    assert m_mid.modulation_name == "16-QAM"
+    assert m_high.modulation_name == "64-QAM"
+    assert m_low.spectral_efficiency < m_mid.spectral_efficiency < m_high.spectral_efficiency
+
+    # Rate-1/3 TMR-FEC UEP must correct 1 bit flip in every byte of copy 0
+    mask = bytes([0xA5, 0x3C, 0xF0, 0x0F] * 8)
+    enc = bytearray(tmr_fec_encode_bytes(mask))
+    for i in range(len(mask)):
+        enc[i] ^= 0b0100_0000
+    assert tmr_fec_decode_bytes(bytes(enc)) == mask
+
+    # High-SNR link should pass CRC on first transmission with 0 mask bit errors
+    res = simulate_3gpp_ofdm_uep_transmission(
+        payload_bytes=bytes(range(256)) * 2,
+        mask_bytes=mask,
+        snr_db=20.0,
+        seed=42,
+    )
+    assert res.crc_passed
+    assert res.harq_transmissions == 1
+    assert res.mask_bit_errors == 0
+    assert res.received_mask == mask

@@ -51,7 +51,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     writeln!(
         out,
-        "snr_db,channel,mode,task_accuracy,bandwidth_saved_pct,p50_latency_us,p99_latency_us,avg_retransmissions"
+        "snr_db,channel,mode,task_accuracy,acc_ci95,bandwidth_saved_pct,p50_latency_us,p99_latency_us,avg_retransmissions"
     )?;
 
     for &snr_db in &snr_points {
@@ -59,11 +59,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let res = run_experiment(snr_db, mode, fading_model, args.num_pdus, args.seed);
             writeln!(
                 out,
-                "{:.1},{},{},{:.4},{:.2},{:.2},{:.2},{:.3}",
+                "{:.1},{},{},{:.4},{:.4},{:.2},{:.2},{:.2},{:.3}",
                 res.snr_db,
                 args.channel,
                 res.mode.as_str(),
                 res.task_accuracy,
+                res.acc_ci95,
                 res.bandwidth_saved_pct,
                 res.p50_latency_us,
                 res.p99_latency_us,

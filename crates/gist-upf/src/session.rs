@@ -98,4 +98,8 @@ impl SessionTable {
     pub fn is_empty(&self) -> bool {
         self.sessions.is_empty()
     }
+
+    pub fn iter(&self) -> dashmap::iter::Iter<'_, u64, Arc<SessionState>> {
+        self.sessions.iter()
+    }
 }

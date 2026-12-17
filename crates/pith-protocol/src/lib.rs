@@ -1,13 +1,22 @@
+#![forbid(unsafe_code)]
+
 pub mod bitmask;
+pub mod gtpu;
 pub mod header;
 pub mod telemetry;
+pub mod tiling;
 
 pub use bitmask::{bitmask_byte_len, pack_bool_mask, unpack_bool_mask, BitmaskMut, BitmaskView};
+pub use gtpu::{encode_gtpu_gpdu, GtpuError, GtpuMandatoryHeader, GtpuView, GTPU_UDP_PORT};
 pub use header::{
     PduError, SemanticPduHeader, SemanticPduView, WireDType, FLAG_HAS_BITMASK, FLAG_PRUNED,
     FLAG_TELEMETRY, PITH_MAGIC, PITH_VERSION,
 };
 pub use telemetry::TelemetryRecord;
+pub use tiling::{
+    packetize_into_mtu_tiles, tmr_fec_decode, tmr_fec_encode, SemanticTileHeader, SemanticTileView,
+    TileError, DEFAULT_SAFE_PMTU, TILE_FLAG_INT8_QUANT, TILE_FLAG_TMR_FEC, TILE_MAGIC,
+};
 
 #[cfg(test)]
 mod tests {
@@ -109,5 +118,60 @@ mod tests {
         assert!((rec.bandwidth_saved_pct() - 75.0).abs() < 1e-6);
         let raw = rec.as_bytes();
         assert_eq!(raw.len(), TelemetryRecord::SIZE);
+    }
+
+    #[test]
+    fn gtpu_3gpp_ts29281_roundtrip_with_qfi() {
+        let inner = b"PITH_SEMANTIC_PAYLOAD_BYTES";
+        let mut wire = Vec::new();
+        encode_gtpu_gpdu(0x1234_5678, 9, 55, inner, &mut wire);
+
+        let view = GtpuView::parse(&wire).expect("valid 3GPP GTP-U packet");
+        assert_eq!(view.teid, 0x1234_5678);
+        assert_eq!(view.seq_num, Some(55));
+        assert_eq!(view.qfi, Some(9));
+        assert_eq!(view.payload, inner);
+    }
+
+    #[test]
+    fn mtu_semantic_tiling_respects_pmtu_and_tmr_fec_corrects_bitflips() {
+        // 128 retained channels of FP16 [8x8] = 128 bytes/channel => 16 KiB sparse tensor
+        let retained: Vec<usize> = (0..128).map(|i| i * 2).collect();
+        let sparse_payload = vec![0x5Au8; retained.len() * 128];
+
+        let tiles = packetize_into_mtu_tiles(
+            777,
+            12,
+            WireDType::F16 as u8,
+            128,
+            &retained,
+            &sparse_payload,
+            DEFAULT_SAFE_PMTU,
+            true,
+            false,
+        );
+        assert!(tiles.len() >= 14, "16 KiB must split into MTU-safe tiles");
+
+        let mut decoded_mask = Vec::new();
+        for (idx, tile_bytes) in tiles.iter().enumerate() {
+            assert!(
+                tile_bytes.len() <= DEFAULT_SAFE_PMTU,
+                "tile {idx} exceeded PMTU: {} > {}",
+                tile_bytes.len(),
+                DEFAULT_SAFE_PMTU
+            );
+            let view = SemanticTileView::parse(tile_bytes).unwrap();
+            assert_eq!(view.header.tile_idx.get() as usize, idx);
+            assert!(view.header.is_tmr_protected());
+
+            // Corrupt 1 bit in every byte of copy 0 of the TMR-FEC bitmask and verify 100% recovery
+            let mut corrupted = view.mask_bytes.to_vec();
+            let third = corrupted.len() / 3;
+            for b in &mut corrupted[..third] {
+                *b ^= 0b0010_0000;
+            }
+            tmr_fec_decode(&corrupted, &mut decoded_mask).unwrap();
+            assert_eq!(decoded_mask.as_slice(), &view.mask_bytes[third..2 * third]);
+        }
     }
 }

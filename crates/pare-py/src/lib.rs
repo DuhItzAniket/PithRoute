@@ -1,8 +1,9 @@
 use std::time::Instant;
 
 use pare_upf::{
-    prune_and_pack, reconstruct_tensor, ChannelContext, MagnitudePruner, PruningPolicy,
-    SensitivityPruner, SnrAdaptivePruner, TensorView,
+    pack_pruned_f16_as_int8, prune_and_pack, reconstruct_int8_to_f16, reconstruct_tensor,
+    reconstruct_tensor_mean_compensated, ChannelContext, LagrangianRdPruner, MagnitudePruner,
+    PruningPolicy, SensitivityPruner, SnrAdaptivePruner, TensorView,
 };
 use pith_protocol::{BitmaskView, WireDType};
 use pyo3::exceptions::PyValueError;
@@ -21,6 +22,8 @@ fn parse_dtype(dtype: &str) -> PyResult<WireDType> {
 
 /// Prune and pack a raw little-endian NCHW tensor buffer using native Rust `PareUPF`.
 ///
+/// Supports `"magnitude"`, `"snr-adaptive"`, `"sensitivity"`, `"joint-pareto"`, and
+/// `"lagrangian-rd"` (with optional symmetric per-channel INT8 quantization via `quantize_int8=True`).
 /// Returns `(mask_bytes, sparse_payload_bytes, pruning_ratio, retained_channels, proc_us)`.
 #[pyfunction]
 #[pyo3(signature = (
@@ -32,7 +35,8 @@ fn parse_dtype(dtype: &str) -> PyResult<WireDType> {
     fixed_ratio = 0.5,
     target_budget_bytes = None,
     accuracy_floor = 0.85,
-    sensitivity_weights = None
+    sensitivity_weights = None,
+    quantize_int8 = false
 ))]
 #[allow(clippy::too_many_arguments)]
 fn pare_prune_and_pack<'py>(
@@ -46,6 +50,7 @@ fn pare_prune_and_pack<'py>(
     target_budget_bytes: Option<usize>,
     accuracy_floor: f32,
     sensitivity_weights: Option<Vec<f32>>,
+    quantize_int8: bool,
 ) -> PyResult<(Bound<'py, PyBytes>, Bound<'py, PyBytes>, f32, usize, f64)> {
     let wire_dtype = parse_dtype(dtype)?;
     let view = TensorView::new(data, shape, wire_dtype)
@@ -62,24 +67,34 @@ fn pare_prune_and_pack<'py>(
     let mag = MagnitudePruner::new(fixed_ratio);
     let snr = SnrAdaptivePruner::default();
     let sens = SensitivityPruner::default();
+    let lagrangian = LagrangianRdPruner::default();
 
     let policy_ref: &dyn PruningPolicy = match policy.to_lowercase().as_str() {
         "magnitude" | "static" => &mag,
         "sensitivity" => &sens,
+        "lagrangian-rd" | "rd" => &lagrangian,
         "snr-adaptive" | "joint-pareto" | "adaptive" => &snr,
         other => {
             return Err(PyValueError::new_err(format!(
-                "unknown policy '{other}' (expected magnitude, snr-adaptive, sensitivity, or joint-pareto)"
+                "unknown policy '{other}' (expected magnitude, snr-adaptive, sensitivity, joint-pareto, or lagrangian-rd)"
             )))
         }
     };
 
-    let mut mask = Vec::with_capacity(shape[1].div_ceil(8));
+    let mut mask = vec![0u8; shape[1].div_ceil(8)];
     let mut packed = Vec::with_capacity(data.len());
 
     let t0 = Instant::now();
-    let dec = prune_and_pack(policy_ref, &view, &ctx, &mut mask, &mut packed)
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let dec = if quantize_int8 && wire_dtype == WireDType::F16 {
+        let d = policy_ref.select_channels(&view, &ctx, &mut mask);
+        let mv = BitmaskView::new(&mask, shape[1]);
+        pack_pruned_f16_as_int8(&view, mv, &mut packed)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        d
+    } else {
+        prune_and_pack(policy_ref, &view, &ctx, &mut mask, &mut packed)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?
+    };
     let proc_us = t0.elapsed().as_nanos() as f64 / 1000.0;
 
     Ok((
@@ -91,17 +106,27 @@ fn pare_prune_and_pack<'py>(
     ))
 }
 
-/// Reconstruct a dense NCHW tensor buffer at the egress edge by zero-filling pruned channels.
+/// Reconstruct a dense NCHW tensor buffer at the egress edge using zero-fill or BatchNorm
+/// per-channel mean-shift compensation (`channel_means`), supporting both FP16/FP32 and INT8 wire payloads.
 ///
 /// Returns `(dense_bytes, proc_us)`.
 #[pyfunction]
-#[pyo3(signature = (sparse_payload, mask_bytes, shape, dtype = "f16"))]
+#[pyo3(signature = (
+    sparse_payload,
+    mask_bytes,
+    shape,
+    dtype = "f16",
+    channel_means = None,
+    quantize_int8 = false
+))]
 fn pare_reconstruct<'py>(
     py: Python<'py>,
     sparse_payload: &[u8],
     mask_bytes: &[u8],
     shape: [usize; 4],
     dtype: &str,
+    channel_means: Option<Vec<f32>>,
+    quantize_int8: bool,
 ) -> PyResult<(Bound<'py, PyBytes>, f64)> {
     let wire_dtype = parse_dtype(dtype)?;
     let mask_view = BitmaskView::new(mask_bytes, shape[1]);
@@ -109,8 +134,29 @@ fn pare_reconstruct<'py>(
     let mut dense = Vec::with_capacity(dense_len);
 
     let t0 = Instant::now();
-    reconstruct_tensor(sparse_payload, shape, wire_dtype, mask_view, &mut dense)
+    if quantize_int8 && wire_dtype == WireDType::F16 {
+        reconstruct_int8_to_f16(
+            sparse_payload,
+            shape,
+            mask_view,
+            channel_means.as_deref(),
+            &mut dense,
+        )
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    } else if let Some(means) = channel_means.as_deref() {
+        reconstruct_tensor_mean_compensated(
+            sparse_payload,
+            shape,
+            wire_dtype,
+            mask_view,
+            means,
+            &mut dense,
+        )
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    } else {
+        reconstruct_tensor(sparse_payload, shape, wire_dtype, mask_view, &mut dense)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    }
     let proc_us = t0.elapsed().as_nanos() as f64 / 1000.0;
 
     Ok((PyBytes::new(py, &dense), proc_us))

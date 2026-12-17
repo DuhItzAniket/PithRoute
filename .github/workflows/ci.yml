@@ -37,3 +37,12 @@ jobs:
         run: pip install -e "sionna_bridge[dev]"
       - name: Run pytest
         run: pytest -v sionna_bridge/tests
+
+  security:
+    name: Security & Zero-Vulnerability Audit (RustSec)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}

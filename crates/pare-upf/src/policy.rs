@@ -65,7 +65,7 @@ pub trait PruningPolicy: Send + Sync {
 }
 
 /// Fast zero-allocation (for `C <= 1024`) top-k channel selection by descending score.
-fn select_top_k_into_mask(scores: &[f32], k: usize, mask_out: &mut [u8]) {
+pub(crate) fn select_top_k_into_mask(scores: &[f32], k: usize, mask_out: &mut [u8]) {
     let c = scores.len();
     let mut writer = BitmaskMut::new(mask_out, c);
     writer.clear();

@@ -6,7 +6,6 @@ license.workspace = true
 description = "End-to-end experimental evaluation harness for PithRoute vs Classical IP+ARQ and Static Compression"
 
 [dependencies]
-bytes.workspace = true
 clap.workspace = true
 gist-upf = { path = "../gist-upf" }
 half.workspace = true

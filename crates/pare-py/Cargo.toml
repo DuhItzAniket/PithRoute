@@ -16,4 +16,4 @@ extension-module = ["pyo3/extension-module"]
 [dependencies]
 pare-upf = { path = "../pare-upf" }
 pith-protocol = { path = "../pith-protocol" }
-pyo3 = { version = "0.23", default-features = false, features = ["macros"] }
+pyo3 = { version = "0.29", default-features = false, features = ["macros"] }

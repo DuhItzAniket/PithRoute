@@ -1,61 +1,68 @@
+#![forbid(unsafe_code)]
+
 use std::sync::Arc;
 use std::time::Instant;
 
-use bytes::BytesMut;
 use gist_upf::{
     build_ingress_pdu, ChannelOracle, FadingModel, GistUpf, MockFadingOracle, MAX_UDP_DATAGRAM,
 };
 use half::f16;
 use hdrhistogram::Histogram;
 use pare_upf::{
-    prune_and_pack, reconstruct_tensor, ChannelContext, MagnitudePruner, SensitivityPruner,
+    pack_pruned_f16_as_int8, prune_and_pack, reconstruct_int8_to_f16, reconstruct_tensor,
+    ChannelContext, LagrangianRdPruner, MagnitudePruner, PruningPolicy, SensitivityPruner,
     SnrAdaptivePruner, TensorView,
 };
-use pith_protocol::{BitmaskView, WireDType};
+use pith_protocol::{BitmaskMut, BitmaskView, WireDType};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
-/// Evaluation baseline & ablation modes.
+/// Evaluation baseline & ablation modes (industry-standard comparison suite).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EvalMode {
     /// (a) Classical bit-exact IP forwarding + ARQ retransmission on packet/slot overflow.
     ClassicalArq,
-    /// (b) Static-ratio latent compression (fixed 50% magnitude pruning).
+    /// (b) Industry PTQ baseline: per-channel symmetric INT8 quantization (no semantic pruning).
+    Int8Quantization,
+    /// (c) Static-ratio latent compression (fixed 50% magnitude pruning).
     StaticCompression,
-    /// (c1) Ablation: SNR-adaptive pruning ratio with L2 magnitude ranking (no sensitivity weights).
+    /// (d1) Ablation: SNR-adaptive pruning ratio with L2 magnitude ranking.
     PithRouteMagnitudeAdaptive,
-    /// (c2) Ablation: SNR-adaptive pruning ratio with pure task-sensitivity ranking.
+    /// (d2) Ablation: SNR-adaptive pruning ratio with pure task-sensitivity ranking.
     PithRouteSensitivityAdaptive,
-    /// (c3) Full PithRoute: Joint SNR-adaptive + sensitivity-modulated L2 + slot TBS bit-budget.
-    PithRouteJointPareto,
+    /// (d3) Full PithRoute: Lagrangian R-D joint pruning + INT8 quantization + Mean-Shift Compensation.
+    PithRouteLagrangianRdInt8,
 }
 
 impl EvalMode {
     pub fn as_str(self) -> &'static str {
         match self {
             EvalMode::ClassicalArq => "classical_ip_arq",
+            EvalMode::Int8Quantization => "int8_ptq_baseline",
             EvalMode::StaticCompression => "static_compression_50pct",
             EvalMode::PithRouteMagnitudeAdaptive => "pithroute_magnitude_adaptive",
             EvalMode::PithRouteSensitivityAdaptive => "pithroute_sensitivity_adaptive",
-            EvalMode::PithRouteJointPareto => "pithroute_joint_pareto",
+            EvalMode::PithRouteLagrangianRdInt8 => "pithroute_lagrangian_rd_int8",
         }
     }
 
-    pub const ALL: [EvalMode; 5] = [
+    pub const ALL: [EvalMode; 6] = [
         EvalMode::ClassicalArq,
+        EvalMode::Int8Quantization,
         EvalMode::StaticCompression,
         EvalMode::PithRouteMagnitudeAdaptive,
         EvalMode::PithRouteSensitivityAdaptive,
-        EvalMode::PithRouteJointPareto,
+        EvalMode::PithRouteLagrangianRdInt8,
     ];
 }
 
-/// Aggregated evaluation metrics for one `(snr_db, mode)` point.
+/// Aggregated evaluation metrics for one `(snr_db, mode)` point with 95% confidence interval.
 #[derive(Debug, Clone)]
 pub struct EvalResult {
     pub snr_db: f32,
     pub mode: EvalMode,
     pub task_accuracy: f64,
+    pub acc_ci95: f64,
     pub bandwidth_saved_pct: f64,
     pub p50_latency_us: f64,
     pub p99_latency_us: f64,
@@ -171,13 +178,14 @@ pub fn run_experiment(
     let static_pruner = MagnitudePruner::new(0.5);
     let adaptive_pruner = SnrAdaptivePruner::default();
     let sensitivity_pruner = SensitivityPruner::default();
+    let lagrangian_pruner = LagrangianRdPruner::default();
 
     let mut hist = Histogram::<u64>::new_with_bounds(1, 60_000_000_000, 3).unwrap();
-    let mut acc_sum = 0.0f64;
+    let mut acc_samples = Vec::with_capacity(num_pdus as usize);
     let mut bw_saved_sum = 0.0f64;
     let mut retx_sum = 0.0f64;
 
-    let mut mask_buf = Vec::with_capacity(64);
+    let mut mask_buf = vec![0u8; 32];
     let mut packed_buf = Vec::with_capacity(32_768);
     let mut recon_buf = Vec::with_capacity(32_768);
 
@@ -190,7 +198,7 @@ pub fn run_experiment(
         let link = oracle.query_link(1, seq);
 
         let t0 = Instant::now();
-        match mode {
+        let acc = match mode {
             EvalMode::ClassicalArq => {
                 let needed_slots = (raw.len() as f64 / link.slot_capacity_bytes as f64).ceil();
                 let retx = (needed_slots - 1.0).max(0.0);
@@ -201,8 +209,29 @@ pub fn run_experiment(
                 let _ = hist.record((total_us * 1000.0).max(1.0) as u64);
                 retx_sum += retx;
                 bw_saved_sum += 0.0;
-                acc_sum +=
-                    estimate_task_accuracy(&raw, &raw, &sensitivity, 64, link.snr_db, missed);
+                estimate_task_accuracy(&raw, &raw, &sensitivity, 64, link.snr_db, missed)
+            }
+            EvalMode::Int8Quantization => {
+                // Industry PTQ baseline: retain all 256 channels, quantize FP16 -> per-channel INT8
+                let mut writer = BitmaskMut::new(&mut mask_buf, shape[1]);
+                writer.set_all();
+                let mask_view = BitmaskView::new(&mask_buf, shape[1]);
+                pack_pruned_f16_as_int8(&view, mask_view, &mut packed_buf).unwrap();
+                let proc_us = t0.elapsed().as_nanos() as f64 / 1000.0;
+
+                let needed_slots =
+                    (packed_buf.len() as f64 / link.slot_capacity_bytes as f64).ceil();
+                let retx = (needed_slots - 1.0).max(0.0);
+                let total_us = proc_us + retx * arq_rtt_us;
+                let missed = total_us > deadline_us;
+
+                reconstruct_int8_to_f16(&packed_buf, shape, mask_view, None, &mut recon_buf)
+                    .unwrap();
+
+                let _ = hist.record((total_us * 1000.0).max(1.0) as u64);
+                retx_sum += retx;
+                bw_saved_sum += (1.0 - (packed_buf.len() as f64 / raw.len() as f64)) * 100.0;
+                estimate_task_accuracy(&raw, &recon_buf, &sensitivity, 64, link.snr_db, missed)
             }
             EvalMode::StaticCompression => {
                 let ctx = ChannelContext {
@@ -235,23 +264,16 @@ pub fn run_experiment(
                 let _ = hist.record((total_us * 1000.0).max(1.0) as u64);
                 retx_sum += retx;
                 bw_saved_sum += (1.0 - (packed_buf.len() as f64 / raw.len() as f64)) * 100.0;
-                acc_sum +=
-                    estimate_task_accuracy(&raw, &recon_buf, &sensitivity, 64, link.snr_db, missed);
+                estimate_task_accuracy(&raw, &recon_buf, &sensitivity, 64, link.snr_db, missed)
             }
-            EvalMode::PithRouteMagnitudeAdaptive
-            | EvalMode::PithRouteSensitivityAdaptive
-            | EvalMode::PithRouteJointPareto => {
-                let (policy_ref, weights_opt): (&dyn pare_upf::PruningPolicy, Option<&[f32]>) =
-                    match mode {
-                        EvalMode::PithRouteMagnitudeAdaptive => (&adaptive_pruner, None),
-                        EvalMode::PithRouteSensitivityAdaptive => {
-                            (&sensitivity_pruner, Some(sensitivity.as_slice()))
-                        }
-                        EvalMode::PithRouteJointPareto => {
-                            (&adaptive_pruner, Some(sensitivity.as_slice()))
-                        }
-                        _ => unreachable!(),
-                    };
+            EvalMode::PithRouteMagnitudeAdaptive | EvalMode::PithRouteSensitivityAdaptive => {
+                let (policy_ref, weights_opt): (&dyn PruningPolicy, Option<&[f32]>) = match mode {
+                    EvalMode::PithRouteMagnitudeAdaptive => (&adaptive_pruner, None),
+                    EvalMode::PithRouteSensitivityAdaptive => {
+                        (&sensitivity_pruner, Some(sensitivity.as_slice()))
+                    }
+                    _ => unreachable!(),
+                };
 
                 let ctx = ChannelContext {
                     snr_db: link.snr_db,
@@ -282,17 +304,74 @@ pub fn run_experiment(
                 let _ = hist.record((total_us * 1000.0).max(1.0) as u64);
                 retx_sum += retx;
                 bw_saved_sum += (1.0 - (packed_buf.len() as f64 / raw.len() as f64)) * 100.0;
-                acc_sum +=
-                    estimate_task_accuracy(&raw, &recon_buf, &sensitivity, 64, link.snr_db, missed);
+                estimate_task_accuracy(&raw, &recon_buf, &sensitivity, 64, link.snr_db, missed)
             }
-        }
+            EvalMode::PithRouteLagrangianRdInt8 => {
+                let ctx = ChannelContext {
+                    snr_db: link.snr_db,
+                    target_bit_budget_bytes: Some(link.slot_capacity_bytes),
+                    accuracy_floor: 0.85,
+                    deadline_us: deadline_us as u32,
+                    sensitivity_weights: Some(sensitivity.as_slice()),
+                };
+                let op = lagrangian_pruner.solve_operating_point(&view, &ctx);
+                lagrangian_pruner.select_channels(&view, &ctx, &mut mask_buf);
+                let mask_view = BitmaskView::new(&mask_buf, shape[1]);
+
+                if op.wire_dtype == WireDType::I8 {
+                    pack_pruned_f16_as_int8(&view, mask_view, &mut packed_buf).unwrap();
+                } else {
+                    pare_upf::pack_pruned_tensor(&view, mask_view, &mut packed_buf);
+                }
+                let proc_us = t0.elapsed().as_nanos() as f64 / 1000.0;
+
+                let needed_slots =
+                    (packed_buf.len() as f64 / link.slot_capacity_bytes as f64).ceil();
+                let retx = (needed_slots - 1.0).max(0.0);
+                let total_us = proc_us + retx * arq_rtt_us;
+                let missed = total_us > deadline_us;
+
+                if op.wire_dtype == WireDType::I8 {
+                    reconstruct_int8_to_f16(&packed_buf, shape, mask_view, None, &mut recon_buf)
+                        .unwrap();
+                } else {
+                    reconstruct_tensor(
+                        &packed_buf,
+                        shape,
+                        WireDType::F16,
+                        mask_view,
+                        &mut recon_buf,
+                    )
+                    .unwrap();
+                }
+
+                let _ = hist.record((total_us * 1000.0).max(1.0) as u64);
+                retx_sum += retx;
+                bw_saved_sum += (1.0 - (packed_buf.len() as f64 / raw.len() as f64)) * 100.0;
+                estimate_task_accuracy(&raw, &recon_buf, &sensitivity, 64, link.snr_db, missed)
+            }
+        };
+        acc_samples.push(acc);
     }
 
-    let n = num_pdus.max(1) as f64;
+    let n = acc_samples.len().max(1) as f64;
+    let mean_acc = acc_samples.iter().sum::<f64>() / n;
+    let var = if acc_samples.len() > 1 {
+        acc_samples
+            .iter()
+            .map(|&x| (x - mean_acc).powi(2))
+            .sum::<f64>()
+            / (n - 1.0)
+    } else {
+        0.0
+    };
+    let acc_ci95 = 1.96 * (var / n).sqrt();
+
     EvalResult {
         snr_db,
         mode,
-        task_accuracy: acc_sum / n,
+        task_accuracy: mean_acc,
+        acc_ci95,
         bandwidth_saved_pct: bw_saved_sum / n,
         p50_latency_us: hist.value_at_quantile(0.50) as f64 / 1000.0,
         p99_latency_us: hist.value_at_quantile(0.99) as f64 / 1000.0,
@@ -300,7 +379,7 @@ pub fn run_experiment(
     }
 }
 
-/// Multi-session `GistUPF` data-plane tail-latency stress benchmark using `hdrhistogram`.
+/// Multi-session zero-alloc `GistUPF` data-plane tail-latency stress benchmark using `hdrhistogram`.
 pub async fn run_gist_upf_stress(
     num_sessions: usize,
     pdus_per_session: usize,
@@ -329,7 +408,8 @@ pub async fn run_gist_upf_stress(
     let mut hist = Histogram::<u64>::new_with_bounds(1, 10_000_000_000, 3).unwrap();
     let mut mask_scratch = Vec::with_capacity(64);
     let mut payload_scratch = Vec::with_capacity(MAX_UDP_DATAGRAM);
-    let mut out_frame = BytesMut::with_capacity(MAX_UDP_DATAGRAM);
+    let mut inner_scratch = Vec::with_capacity(MAX_UDP_DATAGRAM);
+    let mut out_frame = Vec::with_capacity(MAX_UDP_DATAGRAM);
 
     let total_pdus = num_sessions * pdus_per_session;
     let mut total_in_bytes = 0u64;
@@ -350,10 +430,11 @@ pub async fn run_gist_upf_stress(
             total_in_bytes += pdu.len() as u64;
 
             let (_, telemetry) = upf
-                .process_pdu(
+                .process_pdu_slice(
                     &pdu,
                     &mut mask_scratch,
                     &mut payload_scratch,
+                    &mut inner_scratch,
                     &mut out_frame,
                 )
                 .unwrap();

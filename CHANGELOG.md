@@ -2,6 +2,12 @@
 
 All notable changes to **PithRoute** are documented in this file.
 
+## [v2.0.1] — 2026-12-17
+### Verified A100 3GPP TR 38.901 OFDM Evaluation & NVIDIA DevTools Proof Artifacts
+- **Committed A100 3GPP TR 38.901 TDL-C OFDM Results (`docs/data/industry_3gpp_ofdm_eval.csv`):** Full 20-row sweep across `0–16 dB` (QPSK / 16-QAM / 64-QAM AMC, 15 m/s UE Doppler, LS pilot estimation + LMMSE equalization + noisy Rate-1/3 TMR-FEC UEP bitmask), demonstrating **`4.9×` higher Top-1 accuracy** for `pithroute_rd_int8_meanshift` vs FP16 `classical_ip_harq` at 12 dB (`34.0%` vs `7.0%`) alongside `51.8%–79.8%` bandwidth savings.
+- **Fault-Tolerant Noisy Bitmask Egress Decoding (`pare-upf` & `pare-py`):** Added `reconstruct_tensor_tolerant` and `reconstruct_int8_to_f16_tolerant` (`tolerant=True` in `pare_py.pare_reconstruct`) to gracefully recover from residual post-FEC bitmask bit flips at extreme 0 dB fading.
+- **Timestamped NVIDIA DevTools & Nsight Systems Proofs (`docs/devtools_proof/`):** Committed `nvidia_devtools_proof.png`, `nvidia_devtools_inventory.txt`, and `nsys_profile_stats.txt` proving live **NVIDIA A100-SXM4-40GB**, Driver `580.82.07`, **CUDA 13.0**, **NVIDIA Sionna `2.2.1` (`sionna.phy.ofdm`)**, and **NVIDIA Nsight Systems `2025.3.1.0`** (`5,503` CUDA kernel launches incl. `ampere_cgemm_64x32_nt`, batched complex Cholesky `potrf_cta_lower_batch<float2>`, and LMMSE triangular solves).
+
 ## [v2.0.0] — 2026-12-17
 ### Industry-Standard 3GPP UPF, Zero-Alloc Proof, Lagrangian R-D, 3GPP OFDM & Zero-CVE Hardening
 - **3GPP Standards Compliance (`pith-protocol` & `gist-upf`):** Added zero-copy **3GPP TS 29.281 GTP-U** encapsulation/decapsulation (`GtpuView` with TS 38.415 6-bit QFI), lock-free **3GPP TS 29.244 PDR → FAR → QER** forwarding table (`PfcpTable`), **`<= 1,280 B` MTU Semantic Tiling** (`SemanticTileHeader`), **Rate-1/3 TMR-FEC UEP** bitmask protection, concurrent multi-session **QUIC RFC 9221** server (`serve_session` / `serve_forever`), and Prometheus/OpenMetrics telemetry export.

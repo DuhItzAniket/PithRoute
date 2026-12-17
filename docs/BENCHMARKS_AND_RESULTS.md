@@ -77,7 +77,49 @@ Lock-free scaling across 1, 10, and 100 concurrent 6G Semantic PDU sessions (`[1
 
 ---
 
-## 4. Vector Figures
+## 4. End-to-End A100 Evaluation: Real 3GPP TR 38.901 TDL-C OFDM + LS/LMMSE + TS 38.214 AMC + Noisy Bitmask UEP
+
+- **Hardware & Runtime:** NVIDIA A100-SXM4-40GB, CUDA 13.0, PyTorch 2.14.1+cu130, **NVIDIA Sionna 2.2.1** (`sionna.phy.ofdm`).
+- **PHY Configuration:** 14-symbol OFDM `ResourceGrid` (64 subcarriers, 30 kHz SCS), **3GPP TR 38.901 TDL-C** (100 ns delay spread, 15 m/s UE speed), `LSChannelEstimator(interpolation_type="nn")`, `LMMSEEqualizer`, **3GPP TS 38.214 AMC** (QPSK / 16-QAM / 64-QAM), CRC-32 HARQ (max 2 retx), and Rate-1/3 TMR-FEC UEP bitmask transmitted through the *exact same* noisy OFDM link with fault-tolerant Rust egress reconstruction (`reconstruct_int8_to_f16_tolerant`).
+- **Full 20-row dataset:** [`data/industry_3gpp_ofdm_eval.csv`](data/industry_3gpp_ofdm_eval.csv) (`seed=42`, 100 CIFAR-10 images/point with 95% confidence intervals).
+
+| SNR (dB) | AMC MCS | Policy | Top-1 Acc (%) | 95% CI (±) | BW Saved (%) | Avg Mask Bit Errs | Avg OFDM BER |
+| :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: |
+| **0.0** | QPSK | `classical_ip_harq` | 19.0% | ±7.7% | 0.00% | 7.37 | 0.0508 |
+| **0.0** | QPSK | `int8_ptq_baseline` | 8.0% | ±5.3% | 48.14% | 8.57 | 0.0504 |
+| **0.0** | QPSK | `static_50pct` | 18.0% | ±7.6% | 49.71% | 7.91 | 0.0502 |
+| **0.0** | QPSK | `pithroute_rd_int8_meanshift` | 14.0% | ±6.8% | **79.77%** | 7.34 | 0.0499 |
+| **4.0** | QPSK | `classical_ip_harq` | 10.0% | ±5.9% | 0.00% | 1.83 | 0.0094 |
+| **4.0** | QPSK | `int8_ptq_baseline` | 16.0% | ±7.2% | 48.14% | 1.56 | 0.0087 |
+| **4.0** | QPSK | `static_50pct` | 15.0% | ±7.0% | 49.71% | 1.39 | 0.0087 |
+| **4.0** | QPSK | **`pithroute_rd_int8_meanshift`** | **21.0%** | ±8.0% | **67.08%** | 1.48 | 0.0083 |
+| **8.0** | 16-QAM | `classical_ip_harq` | 12.0% | ±6.4% | 0.00% | 1.34 | 0.0070 |
+| **8.0** | 16-QAM | `int8_ptq_baseline` | 18.0% | ±7.6% | 48.14% | 1.42 | 0.0065 |
+| **8.0** | 16-QAM | `static_50pct` | 18.0% | ±7.6% | 49.71% | 1.01 | 0.0071 |
+| **8.0** | 16-QAM | **`pithroute_rd_int8_meanshift`** | **26.0%** | ±8.6% | **56.40%** | 1.45 | 0.0065 |
+| **12.0** | 16-QAM | `classical_ip_harq` | 7.0% | ±5.0% | 0.00% | 0.70 | 0.0062 |
+| **12.0** | 16-QAM | `int8_ptq_baseline` | 18.0% | ±7.6% | 48.14% | 0.67 | 0.0057 |
+| **12.0** | 16-QAM | `static_50pct` | 16.0% | ±7.2% | 49.71% | 0.57 | 0.0069 |
+| **12.0** | 16-QAM | **`pithroute_rd_int8_meanshift`** | **34.0%** | ±9.3% | **51.77%** | 0.83 | 0.0058 |
+| **16.0** | 64-QAM | `classical_ip_harq` | 11.0% | ±6.2% | 0.00% | 0.80 | 0.0201 |
+| **16.0** | 64-QAM | `int8_ptq_baseline` | 15.0% | ±7.0% | 48.14% | 0.58 | 0.0196 |
+| **16.0** | 64-QAM | `static_50pct` | 15.0% | ±7.0% | 49.71% | 0.51 | 0.0207 |
+| **16.0** | 64-QAM | `pithroute_rd_int8_meanshift` | 9.0% | ±5.6% | **49.76%** | 0.92 | 0.0198 |
+
+---
+
+## 5. NVIDIA Nsight Systems (`nsys 2025.3.1.0`) A100 Kernel Profile
+
+Captured on A100-SXM4-40GB during live Sionna 2.2.1 3GPP TR 38.901 TDL-C OFDM + LS/LMMSE + 5G NR LDPC execution (16-QAM MCS 12, `0.0` BER; full 8-section trace in [`devtools_proof/nsys_profile_stats.txt`](devtools_proof/nsys_profile_stats.txt)):
+
+- **CUDA Runtime API:** `5,503` `cudaLaunchKernel` calls (median `6.96 µs`), `107` `cudaMemcpyAsync`, `73` `cudaStreamSynchronize`.
+- **Top Ampere GPU Kernels:** `index_elementwise_kernel` (512 calls, `4.02 ms`), `direct_copy_kernel_cuda` (671 calls, `3.20 ms`), `reduction_prod_kernel` (80 calls, `639 µs`), `gemmk1_kernel<float2>` (20 calls, `538 µs`), `potrf_cta_lower_batch<float2, float, 16>` (8 calls, `282 µs` batched Cholesky LMMSE), `ampere_cgemm_64x32_nt` (4 calls, `29.2 µs`), `trsm_batch_right_upper/lower` (batched triangular solves).
+- **GPU Memory Transfers:** `3.663 MB` Device-to-Device (`75.0 µs`), `1.341 MB` Host-to-Device (`199.6 µs`), `0.546 MB` Device-to-Host (`55.4 µs`).
+- **Visual Hardware Proof:** [`devtools_proof/nvidia_devtools_proof.png`](devtools_proof/nvidia_devtools_proof.png).
+
+---
+
+## 6. Vector Figures
 
 <p align="center">
   <img src="figures/fig1_accuracy_vs_snr.svg" width="49%" alt="Top-1 Accuracy vs SNR" />

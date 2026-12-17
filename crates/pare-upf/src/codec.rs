@@ -114,6 +114,66 @@ pub fn reconstruct_tensor_mean_compensated(
     Ok(())
 }
 
+/// Fault-tolerant egress reconstruction for noisy 6G wireless links where residual bit flips
+/// survive FEC in `mask` (causing `popcount(mask)` to differ from the transmitted channel count).
+/// Never fails on payload-length mismatch: decodes up to the available bytes and fills remaining
+/// or pruned channels with `channel_means` (BatchNorm mean-shift compensation) or zero.
+pub fn reconstruct_tensor_tolerant(
+    sparse_payload: &[u8],
+    shape: [usize; 4],
+    dtype: WireDType,
+    mask: BitmaskView<'_>,
+    channel_means: Option<&[f32]>,
+    out: &mut Vec<u8>,
+) {
+    let [n_batch, channels, h, w] = shape;
+    let stride = h * w * dtype.elem_size();
+    let dense_bytes = n_batch * channels * stride;
+    out.clear();
+    out.resize(dense_bytes, 0u8);
+
+    if let Some(means) = channel_means {
+        for n in 0..n_batch {
+            let batch_base = n * channels * stride;
+            for (c, &mu) in means.iter().take(channels).enumerate() {
+                if mu == 0.0 {
+                    continue;
+                }
+                let dst = &mut out[batch_base + c * stride..batch_base + (c + 1) * stride];
+                match dtype {
+                    WireDType::F16 => {
+                        let b = half::f16::from_f32(mu).to_le_bytes();
+                        for slot in dst.as_chunks_mut::<2>().0 {
+                            *slot = b;
+                        }
+                    }
+                    WireDType::F32 => {
+                        let b = mu.to_le_bytes();
+                        for slot in dst.as_chunks_mut::<4>().0 {
+                            *slot = b;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    let mut src_offset = 0usize;
+    for n in 0..n_batch {
+        let batch_base = n * channels * stride;
+        for c in mask.iter_retained() {
+            if src_offset + stride > sparse_payload.len() {
+                break;
+            }
+            let dst_start = batch_base + c * stride;
+            out[dst_start..dst_start + stride]
+                .copy_from_slice(&sparse_payload[src_offset..src_offset + stride]);
+            src_offset += stride;
+        }
+    }
+}
+
 /// Execute full `PareUPF` channel scoring, bitmask generation, and sparse packing in one step.
 pub fn prune_and_pack(
     policy: &dyn PruningPolicy,

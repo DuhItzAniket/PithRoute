@@ -7,13 +7,15 @@ pub mod tensor;
 
 pub use codec::{
     pack_pruned_tensor, prune_and_pack, reconstruct_tensor, reconstruct_tensor_mean_compensated,
+    reconstruct_tensor_tolerant,
 };
 pub use policy::{
     ChannelContext, MagnitudePruner, PruningDecision, PruningPolicy, SensitivityPruner,
     SnrAdaptivePruner,
 };
 pub use rd::{
-    pack_pruned_f16_as_int8, reconstruct_int8_to_f16, LagrangianRdPruner, RdOperatingPoint,
+    pack_pruned_f16_as_int8, reconstruct_int8_to_f16, reconstruct_int8_to_f16_tolerant,
+    LagrangianRdPruner, RdOperatingPoint,
 };
 pub use tensor::{TensorError, TensorView};
 

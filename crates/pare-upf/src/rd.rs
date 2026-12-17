@@ -297,3 +297,64 @@ pub fn reconstruct_int8_to_f16(
 
     Ok(())
 }
+
+/// Fault-tolerant INT8-to-FP16 egress dequantizer for noisy wireless links where residual bit flips
+/// corrupt `mask`. Safely decodes all retained channels that fit within `sparse_int8` and leaves
+/// missing/pruned channels filled with calibrated `channel_means` (or zero).
+pub fn reconstruct_int8_to_f16_tolerant(
+    sparse_int8: &[u8],
+    shape: [usize; 4],
+    mask: BitmaskView<'_>,
+    channel_means: Option<&[f32]>,
+    out: &mut Vec<u8>,
+) {
+    let [n_batch, channels, h, w] = shape;
+    let spatial = h * w;
+    let per_ch_in = 2 + spatial;
+    let stride_out = spatial * 2;
+    let dense_bytes = n_batch * channels * stride_out;
+    out.clear();
+    out.resize(dense_bytes, 0u8);
+
+    if let Some(means) = channel_means {
+        for n in 0..n_batch {
+            let batch_base = n * channels * stride_out;
+            for (c, &mu) in means.iter().take(channels).enumerate() {
+                if mu != 0.0 {
+                    let mu_bytes = f16::from_f32(mu).to_le_bytes();
+                    let dst =
+                        &mut out[batch_base + c * stride_out..batch_base + (c + 1) * stride_out];
+                    for elem in dst.as_chunks_mut::<2>().0 {
+                        *elem = mu_bytes;
+                    }
+                }
+            }
+        }
+    }
+
+    let mut src_off = 0usize;
+    for n in 0..n_batch {
+        let batch_base = n * channels * stride_out;
+        for c in mask.iter_retained() {
+            if src_off + per_ch_in > sparse_int8.len() {
+                break;
+            }
+            let scale_raw =
+                f16::from_le_bytes([sparse_int8[src_off], sparse_int8[src_off + 1]]).to_f32();
+            let scale = if scale_raw.is_finite() {
+                scale_raw.clamp(-10.0, 10.0)
+            } else {
+                0.0
+            };
+            src_off += 2;
+            let q_slice = &sparse_int8[src_off..src_off + spatial];
+            src_off += spatial;
+
+            let dst = &mut out[batch_base + c * stride_out..batch_base + (c + 1) * stride_out];
+            for (elem, &qb) in dst.as_chunks_mut::<2>().0.iter_mut().zip(q_slice.iter()) {
+                let v = (qb as i8 as f32) * scale;
+                *elem = f16::from_f32(v).to_le_bytes();
+            }
+        }
+    }
+}

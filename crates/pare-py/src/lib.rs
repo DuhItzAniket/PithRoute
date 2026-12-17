@@ -1,8 +1,9 @@
 use std::time::Instant;
 
 use pare_upf::{
-    pack_pruned_f16_as_int8, prune_and_pack, reconstruct_int8_to_f16, reconstruct_tensor,
-    reconstruct_tensor_mean_compensated, ChannelContext, LagrangianRdPruner, MagnitudePruner,
+    pack_pruned_f16_as_int8, prune_and_pack, reconstruct_int8_to_f16,
+    reconstruct_int8_to_f16_tolerant, reconstruct_tensor, reconstruct_tensor_mean_compensated,
+    reconstruct_tensor_tolerant, ChannelContext, LagrangianRdPruner, MagnitudePruner,
     PruningPolicy, SensitivityPruner, SnrAdaptivePruner, TensorView,
 };
 use pith_protocol::{BitmaskView, WireDType};
@@ -108,6 +109,7 @@ fn pare_prune_and_pack<'py>(
 
 /// Reconstruct a dense NCHW tensor buffer at the egress edge using zero-fill or BatchNorm
 /// per-channel mean-shift compensation (`channel_means`), supporting both FP16/FP32 and INT8 wire payloads.
+/// Set `tolerant=True` on noisy wireless links so residual bitmask flips gracefully degrade instead of erroring.
 ///
 /// Returns `(dense_bytes, proc_us)`.
 #[pyfunction]
@@ -117,7 +119,8 @@ fn pare_prune_and_pack<'py>(
     shape,
     dtype = "f16",
     channel_means = None,
-    quantize_int8 = false
+    quantize_int8 = false,
+    tolerant = false
 ))]
 fn pare_reconstruct<'py>(
     py: Python<'py>,
@@ -127,6 +130,7 @@ fn pare_reconstruct<'py>(
     dtype: &str,
     channel_means: Option<Vec<f32>>,
     quantize_int8: bool,
+    tolerant: bool,
 ) -> PyResult<(Bound<'py, PyBytes>, f64)> {
     let wire_dtype = parse_dtype(dtype)?;
     let mask_view = BitmaskView::new(mask_bytes, shape[1]);
@@ -134,7 +138,26 @@ fn pare_reconstruct<'py>(
     let mut dense = Vec::with_capacity(dense_len);
 
     let t0 = Instant::now();
-    if quantize_int8 && wire_dtype == WireDType::F16 {
+    if tolerant {
+        if quantize_int8 && wire_dtype == WireDType::F16 {
+            reconstruct_int8_to_f16_tolerant(
+                sparse_payload,
+                shape,
+                mask_view,
+                channel_means.as_deref(),
+                &mut dense,
+            );
+        } else {
+            reconstruct_tensor_tolerant(
+                sparse_payload,
+                shape,
+                wire_dtype,
+                mask_view,
+                channel_means.as_deref(),
+                &mut dense,
+            );
+        }
+    } else if quantize_int8 && wire_dtype == WireDType::F16 {
         reconstruct_int8_to_f16(
             sparse_payload,
             shape,

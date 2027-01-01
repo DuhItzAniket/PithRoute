@@ -22,24 +22,36 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Run cargo test
         run: cargo test --workspace
-      - name: Smoke test pith-eval release build
-        run: cargo run --release -p pith-eval -- --num-pdus 50 --seed 42
+      - name: Smoke test the timing program
+        run: cargo run --release -p pith-eval -- --packets 500
 
   python:
-    name: Python sionna_bridge (Pytest)
+    name: Python (link tests on real Sionna, CPU)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PITHROUTE_REQUIRE_SIONNA: "1" # fail instead of skipping if Sionna is missing
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install sionna_bridge dev deps
-        run: pip install -e "sionna_bridge[dev]"
-      - name: Run pytest
-        run: pytest -v sionna_bridge/tests
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install CPU PyTorch
+        run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+      - name: Install the package, Sionna and the Rust binding
+        run: |
+          pip install -e "sionna_bridge[sionna,dev]"
+          pip install ./crates/pare-py
+      - name: Run tests
+        run: pytest -v --durations=0 sionna_bridge/tests
+      - name: Smoke test the checkpoint evaluator with random weights
+        run: >
+          python scripts/evaluate_checkpoint.py --random-weights --synthetic
+          --images 4 --snr 16 --seeds 1 2 --out /tmp/smoke.json
 
   security:
-    name: Security & Zero-Vulnerability Audit (RustSec)
+    name: Rust advisory check (RustSec)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -1,6 +1,6 @@
-# PithRoute — Binary Wire Protocols, Shared-Memory IPC & API Contracts
+# Binary formats and APIs
 
-Use this specification when wireframing or integrating **PithRoute** with **`BorrowPHY`**, **`GlintSDF`**, **`Ferricage`**, or any external 6G PHY/Edge component inside **TESSERON**.
+Formats used by the router prototype and the Rust and Python libraries. The radio link has its own framing, described in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
 
@@ -15,12 +15,12 @@ Offset  Size  Field               Type    Notes
 4       1     version             u8      1
 5       1     flags               u8      bit0=FLAG_PRUNED, bit1=FLAG_HAS_BITMASK, bit2=FLAG_TELEMETRY
 6       1     dtype               u8      0=F32, 1=F16, 2=BF16, 3=I8
-7       1     pruning_mode        u8      0=none, 1=magnitude, 2=snr-adaptive, 3=sensitivity
-8       8     session_id          u64 BE  Unique 6G Semantic PDU Session ID
+7       1     pruning_mode        u8      0=none, 1=magnitude, 2=snr-adaptive, 3=sensitivity, 4=lagrangian-rd
+8       8     session_id          u64 BE  Session ID, chosen by the sender
 16      4     seq_num             u32 BE  Monotonic per-session sequence number
 20      4     task_id             u32 BE  Downstream AI task / split-layer ID
 24      8     tensor_shape        [u16;4] Original unpruned NCHW shape [N, C, H, W] (each BE)
-32      4     deadline_us         u32 BE  End-to-end latency deadline budget (µs)
+32      4     deadline_us         u32 BE  Carried but not enforced
 36      2     pruning_ratio_bps   u16 BE  Applied pruning ratio in basis points (0..=10000)
 38      2     snr_centidb         i16 BE  Observed channel SNR in 0.01 dB increments
 40      2     mask_len            u16 BE  Trailing importance_mask length in bytes (ceil(C/8))
@@ -51,9 +51,9 @@ Defined in `crates/pith-protocol/src/telemetry.rs`. Packed `#[repr(C)]` with net
 
 ---
 
-## 3. Zero-Copy Shared-Memory CSI Contract: `ShmCsiSlot` (32 Bytes, Little-Endian)
+## 3. Shared-memory SNR slot: `ShmCsiSlot` (32 Bytes, Little-Endian)
 
-**This is the primary cross-layer L1 ↔ L3 integration bus** between `BorrowPHY` (or NVIDIA Sionna / `GlintSDF` / `Ferricage`) and `GistUPF`.
+Lets another process tell the router the SNR of each session. Demo only: there is no sequence lock, so a read during a write can mix old and new fields.
 
 - **Rust definition (`crates/gist-upf/src/oracle.rs`):**
   ```rust
@@ -64,7 +64,7 @@ Defined in `crates/pith-protocol/src/telemetry.rs`. Packed `#[repr(C)]` with net
       pub seq_num: u32,             // offset 8  (4B)
       pub snr_db: f32,              // offset 12 (4B) - instantaneous post-fading SNR (dB)
       pub fading_gain_db: f32,      // offset 16 (4B) - instantaneous fading gain relative to base SNR
-      pub slot_capacity_bytes: u32, // offset 20 (4B) - 0 => auto-compute via Shannon scaling
+      pub slot_capacity_bytes: u32, // offset 20 (4B) - 0 => use the assumed budget rule
       pub generation: u64,          // offset 24 (8B) - >0 marks slot valid/populated
   }
   // Total: 32 bytes exact
@@ -74,7 +74,7 @@ Defined in `crates/pith-protocol/src/telemetry.rs`. Packed `#[repr(C)]` with net
   SLOT_STRUCT = struct.Struct("<QIffIQ")  # 32 bytes exact
   ```
 - **Indexing convention:** Flat memory-mapped file of `num_slots * 32` bytes; slot index is `session_id % num_slots`.
-- **Reader (`GistUPF`):** `ShmChannelOracle::open(path, fallback_snr_db)` — read-only `mmap`, zero locks, `< 50 ns` read latency.
+- **Reader (`GistUPF`):** `ShmChannelOracle::open(path, fallback_snr_db)`. A slot written for another session is ignored.
 - **Writer (L1 / Sionna):** `ShmChannelOracle::create_backing_file(path, num_slots)` + `ShmChannelOracle::write_slot(...)` in Rust, or `ShmCsiPublisher(path, num_slots).publish(...)` in Python.
 
 ---
@@ -117,11 +117,13 @@ pub fn reconstruct_tensor(
 pub trait ChannelOracle: Send + Sync {
     fn query_link(&self, session_id: u64, seq_num: u32) -> ChannelState;
 }
-// Implementations: MockFadingOracle (Awgn / Rayleigh / TdlC), ShmChannelOracle, PyO3SionnaOracle (--features sionna-pyo3)
+// Implementations: MockFadingOracle (Awgn / Rayleigh / FourBranch), ShmChannelOracle, PythonOracle (--features python-oracle)
 
 // UDP router:
 GistUpf::bind(bind_addr, default_next_hop, accuracy_floor, oracle, policy).await?;
-// QUIC RFC 9221 unreliable datagram router:
+// GTP-U forwarding rule; packets on tunnels without one are dropped:
+upf.rules().install(ForwardRule { teid, qfi, next_hop, outer_gtpu, accuracy_floor, max_pdu_bytes });
+// QUIC test endpoint (returns datagrams to the sender):
 let (server_cfg, client_cfg) = make_self_signed_quic_configs(1400)?;
 QuicGistUpf::bind(bind_addr, server_cfg, default_next_hop, accuracy_floor, oracle, policy)?;
 ```
@@ -154,19 +156,17 @@ dense_bytes, recon_us = pare_py.pare_reconstruct(
 )
 ```
 
-### Wireless Channel & Split-AI Bridge (`sionna_bridge`)
+### Radio link (`sionna_bridge.link`)
 ```python
-from sionna_bridge.channel_sim import simulate_transmission, get_channel_snr
-from sionna_bridge.shm_csi import ShmCsiPublisher
-from sionna_bridge.split_resnet import (
-    SplitResNet18,
-    compute_taylor_channel_sensitivity,
-    evaluate_resnet18_over_sionna,
-)
+from sionna_bridge.link import PuschLink, rebuild_tensor, select_mcs, send_tensor
+from sionna_bridge.packing import prune_and_pack
 
-rx_bytes, ber, eff_snr_db = simulate_transmission(
-    payload_bytes, snr_db=6.0, channel_model="awgn", seed=42, use_ldpc=True
-)
+mask, payload = prune_and_pack(z_fp16, keep=128, int8=True)
+link = PuschLink(select_mcs(12.0))
+out = send_tensor(link, payload, mask, snr_db=12.0, seed=1)
+out.blocks.slots_used                      # radio slots spent
+out.payload_ok                             # which bytes arrived
+dense = rebuild_tensor(out.payload, out.payload_ok, out.mask, (1, 256, 8, 8), True, channel_means)
 ```
 
 ---
@@ -174,13 +174,11 @@ rx_bytes, ber, eff_snr_db = simulate_transmission(
 ## 6. CLI Binaries
 
 ```bash
-# Run GistUPF UDP semantic router daemon
+# Router prototype
 cargo run --release -p gist-upf -- \
   --bind 127.0.0.1:9000 --egress 127.0.0.1:9001 \
-  --snr-db 6.0 --seed 42 --policy snr-adaptive --accuracy-floor 0.85
+  --snr-db 6.0 --policy snr-adaptive --max-sessions 4096 --session-idle-secs 60
 
-# Run 5-policy ablation sweep + multi-session hdrhistogram stress benchmark
-cargo run --release -p pith-eval -- \
-  --num-pdus 500 --channel tdl-c --seed 42 \
-  --output-csv pith_eval_ablation.csv --stress-csv gist_upf_stress.csv
+# Time the packet function on one thread (no sockets)
+cargo run --release -p pith-eval
 ```

@@ -1,19 +1,17 @@
-# Contributing to PithRoute
+# Contributing
 
-Thank you for contributing to **PithRoute**! To maintain publication-grade systems rigor and full experimental reproducibility across Rust and NVIDIA Sionna, please follow these invariants:
+1. **No number without a log.** A result needs its command, commit, sample count and interval. Scripts in `scripts/` write these into one JSON file per run.
+2. **No assumed values in results.** Do not turn a guessed delay, slot size or deadline into a latency or accuracy figure.
+3. **Say what was simulated**, and what was not.
+4. **Link changes** must pass `sionna_bridge/tests/test_link.py` on real Sionna. Do not add a fallback model.
+5. **Withdrawn claims** go into [CORRECTIONS.md](CORRECTIONS.md), not out of sight.
+6. Changing anything in `link.py` that affects error rates means rerunning `scripts/calibrate_mcs.py`.
 
-## Strict Systems & Research Invariants
-1. **Zero-Copy Data Plane:** Do not copy full tensor payloads during ingress packet framing or routing in `crates/gist-upf`. Use `bytes::Bytes`, slice views, and `zerocopy` header parsing.
-2. **Modular Pruning Policies:** New pruning algorithms must implement `pare_upf::PruningPolicy` so they plug directly into `pith-eval` ablation sweeps and Criterion microbenchmarks.
-3. **Deterministic Seeding:** Any wireless channel model or synthetic workload must accept an explicit `seed` so all baselines observe identical fading realizations.
-4. **Zero-Warning CI:** All pull requests must pass:
-   ```bash
-   cargo clippy --workspace --all-targets -- -D warnings
-   cargo test --workspace
-   PYTHONPATH=sionna_bridge pytest -v sionna_bridge/tests
-   ```
+Before a pull request:
 
-## Submitting Changes
-- Open a feature branch from `main` (`feat/<short-name>` or `fix/<short-name>`).
-- Include unit tests and Criterion benchmarks when touching `pith-protocol`, `pare-upf`, or `gist-upf`.
-- Do not commit large binary artifacts (`.engine`, `.onnx`, datasets, or raw `.csv` dumps); sync those to Google Drive (`6G_Research_Artifacts/`).
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+pytest sionna_bridge/tests
+```

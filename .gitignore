@@ -15,7 +15,7 @@ build/
 
 # Experiment outputs & local artifacts
 *.csv
-!docs/data/withdrawn_v2.0.1/*.csv
+!docs/data/withdrawn/*.csv
 /data/
 *.pt
 *.npz

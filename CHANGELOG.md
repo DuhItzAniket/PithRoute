@@ -2,6 +2,14 @@
 
 All notable changes to **PithRoute** are documented in this file.
 
+## [Unreleased]
+Corrects the project. Claims withdrawn here are listed in [CORRECTIONS.md](CORRECTIONS.md); the entries below are kept as written at the time.
+- **Link:** replaced the OFDM link with a Sionna PUSCH link: CRC per block, soft combining, resending of failed blocks only, measured code rate thresholds, and erasures filled with channel means.
+- **Results:** removed every latency and deadline formula, the synthetic accuracy estimate, and the figures, notebooks and paper draft built on them.
+- **Router:** drops packets on unknown tunnels; limits and expires sessions; the "PFCP table" is now `RuleTable`, a lookup table; the shared-memory reader ignores slots of other sessions.
+- **Tests:** link tests on real Sionna, with no fallback model.
+- **Added:** `calibrate_mcs.py`, `measure_link.py`, `evaluate_checkpoint.py` and `train_split_resnet.py`.
+
 ## [v2.0.1] — 2026-12-17
 ### Verified A100 3GPP TR 38.901 OFDM Evaluation & NVIDIA DevTools Proof Artifacts
 - **Committed A100 3GPP TR 38.901 TDL-C OFDM Results (`docs/data/industry_3gpp_ofdm_eval.csv`):** Full 20-row sweep across `0–16 dB` (QPSK / 16-QAM / 64-QAM AMC, 15 m/s UE Doppler, LS pilot estimation + LMMSE equalization + noisy Rate-1/3 TMR-FEC UEP bitmask), demonstrating **`4.9×` higher Top-1 accuracy** for `pithroute_rd_int8_meanshift` vs FP16 `classical_ip_harq` at 12 dB (`34.0%` vs `7.0%`) alongside `51.8%–79.8%` bandwidth savings.

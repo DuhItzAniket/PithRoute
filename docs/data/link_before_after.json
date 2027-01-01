@@ -1,0 +1,517 @@
+{
+ "args": {
+  "tensors": 20,
+  "ablation_blocks": 600,
+  "arms": [
+   "legacy",
+   "repaired",
+   "ablation"
+  ],
+  "jobs": 2,
+  "threads": 3,
+  "out": "docs/data/link_before_after.json"
+ },
+ "info": {
+  "command": "python scripts/measure_link.py --tensors 20 --jobs 2 --threads 3",
+  "commit": "804ba5433dfd75e22204bb5ba8b8beadaed44c9b",
+  "uncommitted": [],
+  "sionna": "2.2.1",
+  "torch": "2.16.0+cpu",
+  "python": "3.11.9",
+  "device": "cpu",
+  "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "legacy_commit": "5750edc"
+ },
+ "payload_bytes": 32768,
+ "records": [
+  {
+   "arm": "legacy",
+   "snr_db": 0.0,
+   "tensors": 20,
+   "modulation": "QPSK",
+   "code_rate": 0.5,
+   "code_block_errors_by_attempt": [
+    {
+     "failed": 5140,
+     "sent": 5140,
+     "ci95": [
+      0.99925,
+      1.0
+     ]
+    },
+    {
+     "failed": 5140,
+     "sent": 5140,
+     "ci95": [
+      0.99925,
+      1.0
+     ]
+    },
+    {
+     "failed": 2233,
+     "sent": 5140,
+     "ci95": [
+      0.42094,
+      0.44803
+     ]
+    }
+   ],
+   "whole_tensor_sends": 60,
+   "tensors_intact": 0
+  },
+  {
+   "arm": "legacy",
+   "snr_db": 4.0,
+   "tensors": 20,
+   "modulation": "QPSK",
+   "code_rate": 0.67,
+   "code_block_errors_by_attempt": [
+    {
+     "failed": 5140,
+     "sent": 5140,
+     "ci95": [
+      0.99925,
+      1.0
+     ]
+    },
+    {
+     "failed": 1797,
+     "sent": 5140,
+     "ci95": [
+      0.33669,
+      0.36276
+     ]
+    },
+    {
+     "failed": 492,
+     "sent": 5140,
+     "ci95": [
+      0.08798,
+      0.10407
+     ]
+    }
+   ],
+   "whole_tensor_sends": 60,
+   "tensors_intact": 0
+  },
+  {
+   "arm": "legacy",
+   "snr_db": 8.0,
+   "tensors": 20,
+   "modulation": "16-QAM",
+   "code_rate": 0.5,
+   "code_block_errors_by_attempt": [
+    {
+     "failed": 5110,
+     "sent": 5140,
+     "ci95": [
+      0.99168,
+      0.99591
+     ]
+    },
+    {
+     "failed": 801,
+     "sent": 5140,
+     "ci95": [
+      0.14618,
+      0.16601
+     ]
+    },
+    {
+     "failed": 296,
+     "sent": 5140,
+     "ci95": [
+      0.05154,
+      0.06429
+     ]
+    }
+   ],
+   "whole_tensor_sends": 60,
+   "tensors_intact": 0
+  },
+  {
+   "arm": "legacy",
+   "snr_db": 12.0,
+   "tensors": 20,
+   "modulation": "16-QAM",
+   "code_rate": 0.67,
+   "code_block_errors_by_attempt": [
+    {
+     "failed": 3183,
+     "sent": 5140,
+     "ci95": [
+      0.6059,
+      0.63244
+     ]
+    },
+    {
+     "failed": 624,
+     "sent": 5140,
+     "ci95": [
+      0.11275,
+      0.13061
+     ]
+    },
+    {
+     "failed": 386,
+     "sent": 5140,
+     "ci95": [
+      0.06821,
+      0.08262
+     ]
+    }
+   ],
+   "whole_tensor_sends": 60,
+   "tensors_intact": 0
+  },
+  {
+   "arm": "legacy",
+   "snr_db": 16.0,
+   "tensors": 20,
+   "modulation": "64-QAM",
+   "code_rate": 0.6,
+   "code_block_errors_by_attempt": [
+    {
+     "failed": 2932,
+     "sent": 5140,
+     "ci95": [
+      0.55685,
+      0.5839
+     ]
+    },
+    {
+     "failed": 894,
+     "sent": 5140,
+     "ci95": [
+      0.16381,
+      0.18454
+     ]
+    },
+    {
+     "failed": 684,
+     "sent": 5140,
+     "ci95": [
+      0.12406,
+      0.14263
+     ]
+    }
+   ],
+   "whole_tensor_sends": 60,
+   "tensors_intact": 0
+  },
+  {
+   "arm": "repaired",
+   "snr_db": 0.0,
+   "tensors": 20,
+   "mcs": 3,
+   "tb_size": 1800,
+   "blocks": 2940,
+   "blocks_failed_after_tx": [
+    1492,
+    313,
+    30,
+    1
+   ],
+   "ci95_after_tx": [
+    [
+     0.48941,
+     0.52553
+    ],
+    [
+     0.09582,
+     0.11813
+    ],
+    [
+     0.00716,
+     0.01453
+    ],
+    [
+     6e-05,
+     0.00192
+    ]
+   ],
+   "slots_used": 4775,
+   "slots_per_tensor": 238.75,
+   "tensors_intact": 19,
+   "payload_bytes_erased": 225,
+   "payload_bytes_wrong_but_trusted": 0,
+   "undetected_block_errors": 0
+  },
+  {
+   "arm": "repaired",
+   "snr_db": 4.0,
+   "tensors": 20,
+   "mcs": 3,
+   "tb_size": 1800,
+   "blocks": 2940,
+   "blocks_failed_after_tx": [
+    405,
+    7,
+    0,
+    0
+   ],
+   "ci95_after_tx": [
+    [
+     0.12577,
+     0.15069
+    ],
+    [
+     0.00115,
+     0.00491
+    ],
+    [
+     0.0,
+     0.0013
+    ],
+    [
+     0.0,
+     0.0013
+    ]
+   ],
+   "slots_used": 3352,
+   "slots_per_tensor": 167.6,
+   "tensors_intact": 20,
+   "payload_bytes_erased": 0,
+   "payload_bytes_wrong_but_trusted": 0,
+   "undetected_block_errors": 0
+  },
+  {
+   "arm": "repaired",
+   "snr_db": 8.0,
+   "tensors": 20,
+   "mcs": 3,
+   "tb_size": 1800,
+   "blocks": 2940,
+   "blocks_failed_after_tx": [
+    36,
+    0,
+    0,
+    0
+   ],
+   "ci95_after_tx": [
+    [
+     0.00886,
+     0.0169
+    ],
+    [
+     0.0,
+     0.0013
+    ],
+    [
+     0.0,
+     0.0013
+    ],
+    [
+     0.0,
+     0.0013
+    ]
+   ],
+   "slots_used": 2976,
+   "slots_per_tensor": 148.8,
+   "tensors_intact": 20,
+   "payload_bytes_erased": 0,
+   "payload_bytes_wrong_but_trusted": 0,
+   "undetected_block_errors": 0
+  },
+  {
+   "arm": "repaired",
+   "snr_db": 12.0,
+   "tensors": 20,
+   "mcs": 6,
+   "tb_size": 3240,
+   "blocks": 1640,
+   "blocks_failed_after_tx": [
+    19,
+    0,
+    0,
+    0
+   ],
+   "ci95_after_tx": [
+    [
+     0.00743,
+     0.01802
+    ],
+    [
+     0.0,
+     0.00234
+    ],
+    [
+     0.0,
+     0.00234
+    ],
+    [
+     0.0,
+     0.00234
+    ]
+   ],
+   "slots_used": 1659,
+   "slots_per_tensor": 82.95,
+   "tensors_intact": 20,
+   "payload_bytes_erased": 0,
+   "payload_bytes_wrong_but_trusted": 0,
+   "undetected_block_errors": 0
+  },
+  {
+   "arm": "repaired",
+   "snr_db": 16.0,
+   "tensors": 20,
+   "mcs": 12,
+   "tb_size": 6016,
+   "blocks": 880,
+   "blocks_failed_after_tx": [
+    9,
+    0,
+    0,
+    0
+   ],
+   "ci95_after_tx": [
+    [
+     0.00539,
+     0.01932
+    ],
+    [
+     0.0,
+     0.00435
+    ],
+    [
+     0.0,
+     0.00435
+    ],
+    [
+     0.0,
+     0.00435
+    ]
+   ],
+   "slots_used": 889,
+   "slots_per_tensor": 44.45,
+   "tensors_intact": 20,
+   "payload_bytes_erased": 0,
+   "payload_bytes_wrong_but_trusted": 0,
+   "undetected_block_errors": 0
+  },
+  {
+   "arm": "ablation",
+   "variant": "as_built",
+   "mcs": 12,
+   "snr_db": 9.51,
+   "blocks": 600,
+   "blocks_failed_after_tx": [
+    186,
+    6,
+    0,
+    0
+   ],
+   "ci95_after_tx": [
+    [
+     0.2743,
+     0.34812
+    ],
+    [
+     0.00459,
+     0.02164
+    ],
+    [
+     0.0,
+     0.00636
+    ],
+    [
+     0.0,
+     0.00636
+    ]
+   ]
+  },
+  {
+   "arm": "ablation",
+   "variant": "nn",
+   "mcs": 12,
+   "snr_db": 9.51,
+   "blocks": 600,
+   "blocks_failed_after_tx": [
+    202,
+    14,
+    0,
+    0
+   ],
+   "ci95_after_tx": [
+    [
+     0.3,
+     0.37541
+    ],
+    [
+     0.01395,
+     0.03878
+    ],
+    [
+     0.0,
+     0.00636
+    ],
+    [
+     0.0,
+     0.00636
+    ]
+   ]
+  },
+  {
+   "arm": "ablation",
+   "variant": "perfect",
+   "mcs": 12,
+   "snr_db": 9.51,
+   "blocks": 600,
+   "blocks_failed_after_tx": [
+    125,
+    3,
+    0,
+    0
+   ],
+   "ci95_after_tx": [
+    [
+     0.17774,
+     0.24263
+    ],
+    [
+     0.0017,
+     0.0146
+    ],
+    [
+     0.0,
+     0.00636
+    ],
+    [
+     0.0,
+     0.00636
+    ]
+   ]
+  },
+  {
+   "arm": "ablation",
+   "variant": "no_combining",
+   "mcs": 12,
+   "snr_db": 9.51,
+   "blocks": 600,
+   "blocks_failed_after_tx": [
+    186,
+    57,
+    13,
+    6
+   ],
+   "ci95_after_tx": [
+    [
+     0.2743,
+     0.34812
+    ],
+    [
+     0.07405,
+     0.12111
+    ],
+    [
+     0.0127,
+     0.03671
+    ],
+    [
+     0.00459,
+     0.02164
+    ]
+   ]
+  }
+ ]
+}

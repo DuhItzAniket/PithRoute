@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sionna-bridge"
-version = "3.0.0.dev0"
+version = "1.0.0"
 description = "Sionna PUSCH link and split ResNet-18 tools for PithRoute"
 readme = "README.md"
 requires-python = ">=3.10"

@@ -1,7 +1,7 @@
 """ResNet-18 for CIFAR-10, split after `layer3` into a phone part and a server part.
 
-The tensor sent over the radio has shape `[B, 256, 8, 8]`. Parameter names are unchanged
-since v1.0, so checkpoints trained with the v2.0.1 notebook still load.
+The tensor sent over the radio has shape `[B, 256, 8, 8]`. Parameter names match
+the earlier notebook, so its checkpoints still load.
 """
 
 from __future__ import annotations

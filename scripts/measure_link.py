@@ -1,6 +1,6 @@
 """Compare the published OFDM link with the repaired one on the same 32 KiB tensor size.
 
-`legacy` runs `ofdm_phy.py` exactly as released in v2.0.1 (read from git, commit 5750edc) and
+`legacy` runs `ofdm_phy.py` exactly as it was published (read from git, commit 5750edc) and
 counts code-block errors inside it. Its retries add 10*log10(n) dB instead of combining.
 `repaired` runs `sionna_bridge.link` at constant SNR. The two links use different bandwidths
 (1.9 and 9 MHz), so this shows that the fault is gone; it is not a receiver comparison.

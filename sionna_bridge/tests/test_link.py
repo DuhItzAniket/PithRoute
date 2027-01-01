@@ -1,4 +1,4 @@
-"""The five link checks from the v2.0.1 audit, run on real Sionna (CPU is enough).
+"""Link checks, run on real Sionna (CPU is enough).
 
 There is no fallback model. Without Sionna these tests are skipped, and CI sets
 `PITHROUTE_REQUIRE_SIONNA=1` so that a missing install fails instead.
@@ -63,7 +63,7 @@ def test_1b_uncoded_qpsk_bit_errors_match_theory():
 
 
 def test_1c_slots_fade_independently_around_unit_power(tdl):
-    """Catches per-slot power normalisation, which hid deep fades in the v2.0.1 link."""
+    """Catches per-slot power normalisation, which hid deep fades in the earlier link."""
     L._phy.config.seed = 4
     with torch.no_grad():
         x = tdl._tx(torch.zeros(400, 1, tdl.tb_size))

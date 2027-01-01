@@ -1,4 +1,4 @@
-"""Train the split ResNet-18 on CIFAR-10 with the v2.0.1 recipe (15 epochs, SGD, cosine).
+"""Train the split ResNet-18 on CIFAR-10 (15 epochs, SGD, cosine schedule).
 
 The last epoch is saved, never the best one on the test set. The log records the accuracy on
 all 10,000 test images after each epoch.

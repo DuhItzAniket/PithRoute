@@ -1,13 +1,17 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use clap::Parser;
-use gist_upf::{GistUpf, MockFadingOracle};
+use gist_upf::{GistUpf, MockFadingOracle, SessionLimits};
 use pare_upf::{MagnitudePruner, PruningPolicy, SnrAdaptivePruner};
 use tracing::info;
 
 #[derive(Debug, Parser)]
-#[command(name = "gist-upf", about = "PithRoute Semantic 6G User Plane Function")]
+#[command(
+    name = "gist-upf",
+    about = "Prototype UDP router that prunes split-AI tensors"
+)]
 struct Args {
     /// Local UDP socket address to listen for Semantic PDUs.
     #[arg(long, default_value = "127.0.0.1:9000")]
@@ -36,6 +40,14 @@ struct Args {
     /// Downstream task accuracy floor in [0.0, 1.0].
     #[arg(long, default_value_t = 0.85)]
     accuracy_floor: f32,
+
+    /// Most sessions kept at once. Packets for further sessions are dropped.
+    #[arg(long, default_value_t = 4096)]
+    max_sessions: usize,
+
+    /// Seconds without traffic after which a session may be removed.
+    #[arg(long, default_value_t = 60)]
+    session_idle_secs: u64,
 }
 
 #[tokio::main]
@@ -54,13 +66,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         _ => Arc::new(SnrAdaptivePruner::default()),
     };
 
-    let upf = GistUpf::bind(args.bind, args.egress, args.accuracy_floor, oracle, policy).await?;
+    let upf = GistUpf::bind(args.bind, args.egress, args.accuracy_floor, oracle, policy)
+        .await?
+        .with_session_limits(SessionLimits {
+            max_sessions: args.max_sessions,
+            idle_timeout: Duration::from_secs(args.session_idle_secs),
+        });
     info!(
         bind = %upf.local_addr()?,
         egress = %args.egress,
         snr_db = args.snr_db,
         policy = args.policy,
-        "GistUPF semantic data-plane router started"
+        "router started"
     );
     upf.run_forever().await?;
     Ok(())

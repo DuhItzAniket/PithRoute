@@ -3,7 +3,7 @@ name = "pith-eval"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "End-to-end experimental evaluation harness for PithRoute vs Classical IP+ARQ and Static Compression"
+description = "Single-thread timing of the PithRoute packet function"
 
 [dependencies]
 clap.workspace = true
@@ -13,5 +13,4 @@ hdrhistogram.workspace = true
 pare-upf = { path = "../pare-upf" }
 pith-protocol = { path = "../pith-protocol" }
 rand.workspace = true
-rand_chacha.workspace = true
 tokio.workspace = true

@@ -17,11 +17,11 @@ pub struct RdOperatingPoint {
     pub estimated_rate: f32,
 }
 
-/// Principled Lagrangian Rate-Distortion Optimizer (`min_{p, q} D(p, q) + lambda(SNR, budget) * R(p, q)`).
+/// Chooses a pruning ratio and FP16 or INT8 by minimising `alpha * p^beta + lambda(SNR) * rate`
+/// under a byte budget.
 ///
-/// Models power-law semantic distortion `D(p, q) = alpha * p^beta + delta_q` calibrated against
-/// Split ResNet-18 / ViT feature maps and jointly optimizes over channel pruning ratio `p` and
-/// wire precision `q in {FP16, INT8}` under instantaneous Shannon slot capacity constraints.
+/// The constants were picked by hand. There is no record of fitting them to any network, and
+/// the cost has not been shown to predict accuracy. Treat this as a heuristic.
 #[derive(Debug, Clone, Copy)]
 pub struct LagrangianRdPruner {
     /// Power-law distortion scale (`alpha > 0`).

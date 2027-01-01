@@ -40,7 +40,7 @@ pub enum QuicError {
 }
 
 /// Generate a self-signed TLS certificate + matching QUIC server & client configs
-/// with **RFC 9221 Unreliable Datagrams** enabled (zero head-of-line blocking).
+/// with RFC 9221 unreliable datagrams enabled. For tests only.
 pub fn make_self_signed_quic_configs(
     max_udp_payload_size: u16,
 ) -> Result<(ServerConfig, ClientConfig), QuicError> {
@@ -76,11 +76,9 @@ pub fn make_self_signed_quic_configs(
     Ok((server_config, client_config))
 }
 
-/// QUIC (RFC 9221 Unreliable Datagram) Semantic 6G UPF endpoint.
-///
-/// Terminates encrypted, authenticated Semantic PDU Sessions with zero head-of-line
-/// blocking, parses `Bytes` datagrams zero-copy via `zerocopy`, invokes `PareUPF`
-/// adaptive pruning, and emits compact sparse datagrams to the egress peer.
+/// QUIC test endpoint: prunes a tensor received as an RFC 9221 datagram and returns it to the
+/// **sender**. It does not forward to a next hop, and a tensor must fit one datagram (about
+/// 1,400 bytes), so it cannot carry the 32 KiB tensors used elsewhere in this project.
 pub struct QuicGistUpf {
     endpoint: Endpoint,
     sessions: Arc<SessionTable>,
@@ -115,7 +113,7 @@ impl QuicGistUpf {
         &self.endpoint
     }
 
-    /// Prune one incoming QUIC datagram `Bytes` zero-copy into a compact egress `Bytes` datagram.
+    /// Prune one incoming datagram into a new one.
     pub fn prune_datagram(
         &self,
         raw_frame: &Bytes,
@@ -128,7 +126,7 @@ impl QuicGistUpf {
         let seq_num = view.header.seq_num.get();
         let shape = view.header.shape();
 
-        let session = self.sessions.get_or_lazy_create(session_id);
+        let session = self.sessions.get_or_create(session_id)?;
         let link = self.oracle.query_link(session_id, seq_num);
 
         let tensor = TensorView::new(view.payload, shape, view.dtype)?;
@@ -199,8 +197,7 @@ impl QuicGistUpf {
         Ok((conn, telemetry))
     }
 
-    /// Continuously prune and echo/forward all incoming RFC 9221 unreliable datagrams on one
-    /// active QUIC session using reusable scratch buffers (zero head-of-line blocking).
+    /// Prune and return every datagram on one connection.
     pub async fn serve_session(self: Arc<Self>, conn: quinn::Connection) -> usize {
         let mut mask_scratch = Vec::with_capacity(64);
         let mut payload_scratch = Vec::with_capacity(2048);
@@ -218,7 +215,7 @@ impl QuicGistUpf {
         served
     }
 
-    /// Run a concurrent multi-session QUIC RFC 9221 Semantic UPF server spawning one async task per session.
+    /// Serve every connection, one task each.
     pub async fn serve_forever(self: Arc<Self>) {
         while let Some(incoming) = self.endpoint.accept().await {
             let upf = Arc::clone(&self);
@@ -243,7 +240,11 @@ mod tests {
     #[tokio::test]
     async fn end_to_end_quic_rfc9221_semantic_routing() {
         let (server_cfg, client_cfg) = make_self_signed_quic_configs(1400).unwrap();
-        let oracle = Arc::new(MockFadingOracle::with_model(4.0, 2026, FadingModel::TdlC));
+        let oracle = Arc::new(MockFadingOracle::with_model(
+            4.0,
+            2026,
+            FadingModel::FourBranch,
+        ));
         let policy = Arc::new(SnrAdaptivePruner::default());
 
         let upf = Arc::new(

@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "pare-py"
 version = "0.1.0"
-description = "Native Rust PareUPF channel-adaptive semantic pruning extension for PyTorch & NVIDIA Sionna"
+description = "Python binding for the PithRoute tensor pruning and packing code"
 requires-python = ">=3.10"
 
 [tool.maturin]

@@ -1,13 +1,12 @@
-//! Formal zero-allocation proof for `GistUpf::process_pdu_slice` across both
-//! native `PITH` Semantic PDUs and 3GPP TS 29.281 GTP-U + TS 29.244 PDR->FAR->QER frames.
+//! Counts heap allocations in `GistUpf::process_pdu_slice` after warm-up, for bare `PITH` frames
+//! and GTP-U packets. Sockets, logging and QUIC are outside this test.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use gist_upf::{
-    build_ingress_pdu, FadingModel, FarRule, GistUpf, MockFadingOracle, PdrRule, QerRule,
-    MAX_UDP_DATAGRAM,
+    build_ingress_pdu, FadingModel, ForwardRule, GistUpf, MockFadingOracle, MAX_UDP_DATAGRAM,
 };
 use half::f16;
 use pare_upf::SnrAdaptivePruner;
@@ -36,14 +35,18 @@ unsafe impl GlobalAlloc for CountingAllocator {
 static GLOBAL: CountingAllocator = CountingAllocator;
 
 #[test]
-fn prove_zero_heap_allocations_on_steady_state_pith_and_3gpp_gtpu_hotpath() {
+fn process_pdu_slice_makes_no_heap_allocation_after_warm_up() {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .unwrap();
 
     let egress_addr = "127.0.0.1:9999".parse().unwrap();
-    let oracle = Arc::new(MockFadingOracle::with_model(6.0, 42, FadingModel::TdlC));
+    let oracle = Arc::new(MockFadingOracle::with_model(
+        6.0,
+        42,
+        FadingModel::FourBranch,
+    ));
     let policy = Arc::new(SnrAdaptivePruner::default());
     let upf = rt
         .block_on(GistUpf::bind(
@@ -55,25 +58,16 @@ fn prove_zero_heap_allocations_on_steady_state_pith_and_3gpp_gtpu_hotpath() {
         ))
         .unwrap();
 
-    // Install a 3GPP TS 29.244 PDR -> FAR -> QER rule for TEID 0xABCD1234, QFI 9
-    upf.pfcp().install_pdr(PdrRule {
-        pdr_id: 1,
+    upf.rules().install(ForwardRule {
         teid: 0xABCD_1234,
         qfi: 9,
-        far: FarRule {
-            far_id: 10,
-            next_hop: egress_addr,
-            outer_gtpu: Some((0xDEAD_0001, 9)),
-        },
-        qer: QerRule {
-            qer_id: 20,
-            accuracy_floor: 0.85,
-            max_pdu_bytes: Some(24_576),
-            enable_mtu_tiling: false,
-        },
+        next_hop: egress_addr,
+        outer_gtpu: Some((0xDEAD_0001, 9)),
+        accuracy_floor: 0.85,
+        max_pdu_bytes: Some(24_576),
     });
 
-    // Build a [1, 256, 8, 8] FP16 latent tensor + native PITH + 3GPP GTP-U encapsulated wire packet
+    // Build a [1, 256, 8, 8] FP16 latent tensor + the same tensor as a bare and a GTP-U packet
     let shape = [1u16, 256, 8, 8];
     let mut tensor_bytes = Vec::with_capacity(256 * 64 * 2);
     for ch in 0..256u16 {
@@ -103,13 +97,13 @@ fn prove_zero_heap_allocations_on_steady_state_pith_and_3gpp_gtpu_hotpath() {
         .unwrap();
     assert_eq!(hop, egress_addr);
     // Verify egress GTP-U re-encapsulation carrying outer TEID 0xDEAD_0001 & QFI 9
-    let egress_gtpu = GtpuView::parse(&out_frame).expect("valid egress 3GPP GTP-U frame");
+    let egress_gtpu = GtpuView::parse(&out_frame).expect("valid egress GTP-U frame");
     assert_eq!(egress_gtpu.teid, 0xDEAD_0001);
     assert_eq!(egress_gtpu.qfi, Some(9));
     let egress_pith = SemanticPduView::parse(egress_gtpu.payload).expect("valid inner PITH frame");
     assert!(egress_pith.header.is_pruned());
 
-    // Begin strict allocation counting over 1,000 consecutive hot-path packets (500 native + 500 3GPP GTP-U)
+    // Count over 500 packets: 250 bare and 250 GTP-U
     ALLOC_COUNT.store(0, Ordering::SeqCst);
     TRACKING.store(true, Ordering::SeqCst);
 
@@ -130,7 +124,7 @@ fn prove_zero_heap_allocations_on_steady_state_pith_and_3gpp_gtpu_hotpath() {
     let allocs = ALLOC_COUNT.load(Ordering::SeqCst);
     assert_eq!(
         allocs, 0,
-        "HOT-PATH VIOLATION: expected 0 heap allocations across 500 steady-state PDUs, observed {allocs}"
+        "expected 0 heap allocations across 500 steady-state PDUs, observed {allocs}"
     );
 
     // Verify Prometheus metrics output is populated

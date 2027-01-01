@@ -110,7 +110,8 @@ impl<'a> SemanticTileView<'a> {
 }
 
 /// Rate-1/3 Triple Modular Redundancy (TMR-FEC) encoder for Unequal Error Protection (UEP)
-/// of critical semantic metadata (channel bitmasks). Triplicates each byte across 3 interleaved copies.
+/// of critical semantic metadata (channel bitmasks). Writes three adjacent copies. They do not
+/// protect against burst loss: if one code block carries all three, they fail together.
 pub fn tmr_fec_encode(raw: &[u8], out: &mut Vec<u8>) {
     out.clear();
     out.reserve(raw.len() * 3);

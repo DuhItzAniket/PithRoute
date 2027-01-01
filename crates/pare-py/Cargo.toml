@@ -3,7 +3,7 @@ name = "pare-py"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
-description = "Native PyO3/maturin Python bindings for PareUPF zero-copy semantic pruning kernels"
+description = "Python binding for the PithRoute tensor pruning and packing code"
 
 [lib]
 name = "pare_py"

@@ -1,21 +1,21 @@
 #![deny(clippy::undocumented_unsafe_blocks)]
 
 pub mod oracle;
-pub mod pfcp;
 pub mod quic;
 pub mod router;
+pub mod rules;
 pub mod session;
 
-#[cfg(feature = "sionna-pyo3")]
-pub use oracle::PyO3SionnaOracle;
+#[cfg(feature = "python-oracle")]
+pub use oracle::PythonOracle;
 pub use oracle::{
     shannon_slot_capacity, ChannelOracle, ChannelState, FadingModel, MockFadingOracle,
     ShmChannelOracle, ShmCsiSlot,
 };
-pub use pfcp::{FarRule, PdrRule, PfcpTable, QerRule};
 pub use quic::{make_self_signed_quic_configs, QuicError, QuicGistUpf};
 pub use router::{build_ingress_pdu, GistUpf, RouterError, MAX_UDP_DATAGRAM};
-pub use session::{SessionState, SessionTable};
+pub use rules::{ForwardRule, RuleTable};
+pub use session::{SessionLimits, SessionState, SessionTable, SessionTableFull};
 
 #[cfg(test)]
 mod tests {
@@ -106,6 +106,80 @@ mod tests {
         assert_eq!(dense.len(), tensor_bytes.len());
     }
 
+    #[tokio::test]
+    async fn packets_on_unknown_tunnels_are_dropped_and_create_no_session() {
+        let hop = "127.0.0.1:9999".parse().unwrap();
+        let upf = GistUpf::bind(
+            "127.0.0.1:0".parse().unwrap(),
+            "127.0.0.1:9998".parse().unwrap(),
+            0.85,
+            Arc::new(MockFadingOracle::new(10.0, 1, false)),
+            Arc::new(SnrAdaptivePruner::default()),
+        )
+        .await
+        .unwrap();
+        let pith = build_ingress_pdu(5, 0, 0, [1, 8, 2, 2], WireDType::F16, 500, &[0u8; 64]);
+        let mut wire = Vec::new();
+        pith_protocol::encode_gtpu_gpdu(0x1234, 9, 0, &pith, &mut wire);
+        let (mut mask, mut payload) = (Vec::new(), Vec::new());
+        let (mut inner, mut out) = (Vec::new(), Vec::new());
+        let mut send =
+            || upf.process_pdu_slice(&wire, &mut mask, &mut payload, &mut inner, &mut out);
+
+        assert!(matches!(
+            send(),
+            Err(RouterError::UnknownTunnel {
+                teid: 0x1234,
+                qfi: 9
+            })
+        ));
+        assert!(upf.sessions().is_empty());
+
+        let mut rule = ForwardRule {
+            teid: 0x1234,
+            qfi: 8, // another flow of the same tunnel
+            next_hop: hop,
+            outer_gtpu: None,
+            accuracy_floor: 0.85,
+            max_pdu_bytes: None,
+        };
+        upf.rules().install(rule);
+        assert!(send().is_err());
+
+        rule.qfi = 0; // whole tunnel
+        upf.rules().install(rule);
+        assert_eq!(send().unwrap().0, hop);
+
+        assert!(upf.rules().remove(0x1234, 0));
+        assert!(send().is_err());
+    }
+
+    #[tokio::test]
+    async fn router_drops_packets_when_the_session_table_is_full() {
+        let upf = GistUpf::bind(
+            "127.0.0.1:0".parse().unwrap(),
+            "127.0.0.1:9998".parse().unwrap(),
+            0.85,
+            Arc::new(MockFadingOracle::new(10.0, 1, false)),
+            Arc::new(SnrAdaptivePruner::default()),
+        )
+        .await
+        .unwrap()
+        .with_session_limits(SessionLimits {
+            max_sessions: 2,
+            ..SessionLimits::default()
+        });
+        let (mut mask, mut payload) = (Vec::new(), Vec::new());
+        let (mut inner, mut out) = (Vec::new(), Vec::new());
+        let mut results = Vec::new();
+        for id in [1, 2, 3, 1] {
+            let pdu = build_ingress_pdu(id, 0, 0, [1, 8, 2, 2], WireDType::F16, 500, &[0u8; 64]);
+            let res = upf.process_pdu_slice(&pdu, &mut mask, &mut payload, &mut inner, &mut out);
+            results.push(matches!(res, Err(RouterError::SessionTableFull(_))));
+        }
+        assert_eq!(results, [false, false, true, false]);
+    }
+
     #[test]
     fn shm_channel_oracle_zero_copy_roundtrip() {
         assert_eq!(ShmCsiSlot::SIZE, 32);
@@ -118,7 +192,7 @@ mod tests {
         let fallback = oracle.query_link(42, 0);
         assert!((fallback.snr_db - 5.0).abs() < 1e-4);
 
-        // Publish live CSI into slot and verify instant zero-copy visibility
+        // Publish live CSI into slot and check that the reader sees it
         ShmChannelOracle::write_slot(
             &mut writer,
             num_slots,
@@ -134,6 +208,8 @@ mod tests {
         let live = oracle.query_link(42, 7);
         assert!((live.snr_db - 13.25).abs() < 1e-4);
         assert_eq!(live.slot_capacity_bytes, 24_576);
+        // Session 106 maps to the same slot (106 % 64 == 42) but must not read session 42's SNR
+        assert!((oracle.query_link(106, 0).snr_db - 5.0).abs() < 1e-4);
         let _ = std::fs::remove_file(&path);
     }
 }

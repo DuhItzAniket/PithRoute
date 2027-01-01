@@ -5,7 +5,7 @@ use crate::tensor::TensorView;
 /// Real-time channel and task constraints supplied by `GistUPF` to `PareUPF`.
 #[derive(Debug, Clone, Copy)]
 pub struct ChannelContext<'a> {
-    /// Live link SNR in dB (from NVIDIA Sionna or mock fading oracle).
+    /// Live link SNR in dB .
     pub snr_db: f32,
     /// Optional target maximum payload byte budget (e.g., MTU or slot TBS cap).
     pub target_bit_budget_bytes: Option<usize>,
@@ -188,7 +188,7 @@ impl PruningPolicy for MagnitudePruner {
 /// Maps live SNR (dB) to an optimal pruning ratio `p in [min_pruning, max_pruning]`:
 /// - At low SNR (deep fade), aggressively prunes low-importance latent channels so
 ///   the reduced payload fits inside the instantaneous Shannon/MCS transport block
-///   without triggering ARQ stalls or deadline violations.
+///   (an assumed size, see `gist_upf::shannon_slot_capacity`).
 /// - At high SNR, relaxes pruning to maximize downstream AI task fidelity.
 /// - Respects both `target_bit_budget_bytes` and `accuracy_floor` constraints.
 #[derive(Debug, Clone, Copy)]

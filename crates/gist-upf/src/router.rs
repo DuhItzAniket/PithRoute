@@ -17,8 +17,8 @@ use zerocopy::byteorder::network_endian::{U16, U32};
 use zerocopy::IntoBytes;
 
 use crate::oracle::ChannelOracle;
-use crate::pfcp::PfcpTable;
-use crate::session::SessionTable;
+use crate::rules::RuleTable;
+use crate::session::{SessionLimits, SessionTable, SessionTableFull};
 
 /// Maximum UDP datagram payload buffer (65,507 bytes for IPv4 UDP).
 pub const MAX_UDP_DATAGRAM: usize = 65_535;
@@ -31,26 +31,31 @@ pub enum RouterError {
     #[error("PDU parse error: {0}")]
     Pdu(#[from] PduError),
 
-    #[error("3GPP GTP-U parse error: {0}")]
+    #[error("GTP-U parse error: {0}")]
     Gtpu(#[from] GtpuError),
+
+    #[error("no rule for tunnel {teid:#010x}, QFI {qfi}")]
+    UnknownTunnel { teid: u32, qfi: u8 },
+
+    #[error(transparent)]
+    SessionTableFull(#[from] SessionTableFull),
 
     #[error("tensor error: {0}")]
     Tensor(#[from] TensorError),
 }
 
-/// Core async Semantic 6G User Plane Function (`GistUPF`).
+/// Research prototype of a UDP router that prunes split-AI tensors before forwarding them.
 ///
-/// Supports both:
-/// - **3GPP TS 29.281 N3/N9 GTP-U encapsulated** Semantic PDUs routed via lock-free
-///   **3GPP TS 29.244 PDR → FAR → QER** rules (`PfcpTable`), and
-/// - **Native `PITH` Semantic PDUs** with lazy `DashMap` session creation.
+/// Accepts GTP-U G-PDUs on tunnels listed in its [`RuleTable`], and bare `PITH` frames, which
+/// go to the default next hop. It is not a 5G user plane function: there is no control plane,
+/// and it must be able to read the tensor, so the payload cannot be end-to-end encrypted.
 ///
-/// Steady-state packet processing (`process_pdu_slice` + `step_once_zero_alloc`) executes
-/// with **0 heap allocations** over pre-allocated reusable buffers.
+/// Pruning here reduces traffic only on links after this router. In a 5G uplink those come
+/// after the radio; to save uplink radio resources, prune on the phone.
 pub struct GistUpf {
     socket: UdpSocket,
     sessions: Arc<SessionTable>,
-    pfcp: Arc<PfcpTable>,
+    rules: Arc<RuleTable>,
     oracle: Arc<dyn ChannelOracle>,
     policy: Arc<dyn PruningPolicy>,
 }
@@ -65,11 +70,11 @@ impl GistUpf {
     ) -> Result<Self, RouterError> {
         let socket = UdpSocket::bind(bind_addr).await?;
         let sessions = Arc::new(SessionTable::new(default_next_hop, default_accuracy_floor));
-        let pfcp = Arc::new(PfcpTable::new());
+        let rules = Arc::new(RuleTable::new());
         Ok(Self {
             socket,
             sessions,
-            pfcp,
+            rules,
             oracle,
             policy,
         })
@@ -83,15 +88,21 @@ impl GistUpf {
         &self.sessions
     }
 
-    pub fn pfcp(&self) -> &Arc<PfcpTable> {
-        &self.pfcp
+    /// Replace the (empty) session table with one that has other limits.
+    pub fn with_session_limits(mut self, limits: SessionLimits) -> Self {
+        self.sessions = Arc::new(self.sessions.reconfigured(limits));
+        self
     }
 
-    /// True **zero-allocation** steady-state packet processing over a borrowed wire slice `&[u8]`.
+    /// GTP-U forwarding rules. Packets on a tunnel without a rule are dropped.
+    pub fn rules(&self) -> &Arc<RuleTable> {
+        &self.rules
+    }
+
+    /// Process one packet: decapsulate, look up, prune and write the result to `out_frame`.
     ///
-    /// Automatically detects 3GPP TS 29.281 GTP-U encapsulation (`0x30..=0x37` + `0xFF`) vs.
-    /// native `PITH` frames, applies PDR→FAR→QER rules, queries `ChannelOracle`, invokes `PareUPF`,
-    /// and writes the egress frame (optionally GTP-U re-encapsulated) into `out_frame`.
+    /// After warm-up with large enough buffers this makes no heap allocation
+    /// (`tests/zero_alloc_hotpath.rs`). The payload is copied.
     pub fn process_pdu_slice(
         &self,
         raw_wire: &[u8],
@@ -102,33 +113,33 @@ impl GistUpf {
     ) -> Result<(SocketAddr, TelemetryRecord), RouterError> {
         let t0 = Instant::now();
 
-        // 1. Optional 3GPP TS 29.281 GTP-U decapsulation + TS 29.244 PDR->FAR->QER lookup
-        let (pith_slice, pdr_rule) =
-            if raw_wire.len() >= 8 && &raw_wire[..4] != PITH_MAGIC.as_slice() {
-                let gtpu = GtpuView::parse(raw_wire)?;
-                let qfi = gtpu.qfi.unwrap_or(0);
-                let rule = self.pfcp.lookup(gtpu.teid, qfi);
-                (gtpu.payload, rule)
-            } else {
-                (raw_wire, None)
-            };
+        // 1. Optional GTP-U decapsulation and rule lookup
+        let (pith_slice, rule) = if raw_wire.len() >= 8 && &raw_wire[..4] != PITH_MAGIC.as_slice() {
+            let gtpu = GtpuView::parse(raw_wire)?;
+            let qfi = gtpu.qfi.unwrap_or(0);
+            let rule = self
+                .rules
+                .lookup(gtpu.teid, qfi)
+                .ok_or(RouterError::UnknownTunnel {
+                    teid: gtpu.teid,
+                    qfi,
+                })?;
+            (gtpu.payload, Some(rule))
+        } else {
+            (raw_wire, None)
+        };
 
-        // 2. Zero-copy SemanticPduHeader + payload view
+        // 2. Header and payload views, parsed in place
         let view = SemanticPduView::parse(pith_slice)?;
         let session_id = view.header.session_id.get();
         let seq_num = view.header.seq_num.get();
         let shape = view.header.shape();
 
-        // 3. Lock-free lazy session state (zero PFCP setup stall for native flows)
-        let session = self.sessions.get_or_lazy_create(session_id);
+        // 3. Session state, created on the first packet if the table has room
+        let session = self.sessions.get_or_create(session_id)?;
 
-        let (next_hop, accuracy_floor, qer_cap, outer_gtpu) = match pdr_rule {
-            Some(ref r) => (
-                r.far.next_hop,
-                r.qer.accuracy_floor,
-                r.qer.max_pdu_bytes,
-                r.far.outer_gtpu,
-            ),
+        let (next_hop, accuracy_floor, qer_cap, outer_gtpu) = match rule {
+            Some(ref r) => (r.next_hop, r.accuracy_floor, r.max_pdu_bytes, r.outer_gtpu),
             None => (session.next_hop, session.accuracy_floor, None, None),
         };
 
@@ -157,7 +168,7 @@ impl GistUpf {
             payload_scratch,
         )?;
 
-        // 6. Assemble egress Semantic PDU (and optional 3GPP GTP-U outer header) into pre-allocated buffers
+        // 6. Assemble egress Semantic PDU (and optional outer GTP-U header) into pre-allocated buffers
         let mut out_hdr = *view.header;
         out_hdr.flags |= FLAG_PRUNED | FLAG_HAS_BITMASK;
         out_hdr.pruning_mode = decision.policy_id;
@@ -221,8 +232,8 @@ impl GistUpf {
         Ok(res)
     }
 
-    /// Receive and forward a single UDP Semantic PDU with **zero per-packet heap allocations**.
-    pub async fn step_once_zero_alloc(
+    /// Receive and forward one UDP packet using caller-owned buffers.
+    pub async fn step_once_with_buffers(
         &self,
         rx_slab: &mut [u8],
         mask_scratch: &mut Vec<u8>,
@@ -248,7 +259,7 @@ impl GistUpf {
             snr_db = telemetry.snr_centidb.get() as f32 / 100.0,
             saved_pct = format_args!("{:.1}%", telemetry.bandwidth_saved_pct()),
             proc_us = format_args!("{:.1}", telemetry.processing_ns.get() as f64 / 1000.0),
-            "forwarded semantic PDU (zero-alloc)"
+            "forwarded semantic PDU"
         );
 
         Ok(telemetry)
@@ -279,7 +290,7 @@ impl GistUpf {
         Ok(telemetry)
     }
 
-    /// Run the zero-allocation async `GistUPF` forwarding loop until cancelled.
+    /// Forward packets until cancelled.
     pub async fn run_forever(&self) -> Result<(), RouterError> {
         let mut rx_slab = vec![0u8; MAX_UDP_DATAGRAM];
         let mut tx_buf = Vec::with_capacity(MAX_UDP_DATAGRAM);
@@ -289,7 +300,7 @@ impl GistUpf {
 
         loop {
             if let Err(err) = self
-                .step_once_zero_alloc(
+                .step_once_with_buffers(
                     &mut rx_slab,
                     &mut mask_scratch,
                     &mut payload_scratch,
@@ -298,7 +309,7 @@ impl GistUpf {
                 )
                 .await
             {
-                warn!(error = %err, "dropped malformed semantic PDU");
+                warn!(error = %err, "dropped packet");
             }
         }
     }

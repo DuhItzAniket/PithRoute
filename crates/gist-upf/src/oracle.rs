@@ -8,15 +8,15 @@ use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
-/// Supported wireless fading channel models matching `sionna_bridge.channel_sim`.
+/// Scalar fading models: one power gain per packet. None of them is a 3GPP channel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FadingModel {
     /// Additive White Gaussian Noise (no small-scale fading).
     Awgn,
     /// Flat block Rayleigh fading (`|h|^2 ~ Exp(1)`).
     Rayleigh,
-    /// 3GPP TDL-C 4-tap multipath power delay profile (`[0.50, 0.28, 0.14, 0.08]`).
-    TdlC,
+    /// Weighted sum of four exponential draws (`[0.50, 0.28, 0.14, 0.08]`), milder than Rayleigh.
+    FourBranch,
 }
 
 /// Instantaneous wireless link state returned by a `ChannelOracle`.
@@ -30,14 +30,15 @@ pub struct ChannelState {
     pub slot_capacity_bytes: usize,
 }
 
-/// Abstraction over real-time wireless CSI/SNR providers (mock fading trace, zero-copy SHM, or PyO3/Sionna).
+/// Source of the link SNR used by the pruning policy.
 pub trait ChannelOracle: Send + Sync {
     /// Query the instantaneous wireless channel state for `(session_id, seq_num)`.
     /// Must be deterministic for a fixed seed so all baselines observe identical fading traces.
     fn query_link(&self, session_id: u64, seq_num: u32) -> ChannelState;
 }
 
-/// Helper converting instantaneous SNR (dB) into Shannon-scaled slot capacity in bytes.
+/// Assumed byte budget: `ref_slot_bytes` at 10 dB, scaled with Shannon capacity. This is a tuning
+/// rule for the pruning policy, not a model of a 5G slot, and no result may be derived from it.
 #[inline]
 pub fn shannon_slot_capacity(snr_db: f32, ref_slot_bytes: usize) -> usize {
     let snr_lin = 10.0_f32.powf(snr_db / 10.0);
@@ -46,7 +47,7 @@ pub fn shannon_slot_capacity(snr_db: f32, ref_slot_bytes: usize) -> usize {
     ((ref_slot_bytes as f32) * (cur_se / ref_se)).max(256.0) as usize
 }
 
-/// Reproducible AWGN / Rayleigh / 3GPP TDL-C channel oracle for fast Rust-native evaluation.
+/// Reproducible synthetic SNR source for tests and demos.
 ///
 /// Uses a stateless hash-seeded `ChaCha8Rng` keyed on `(seed, session_id, seq_num)` so
 /// concurrent async tasks and all comparison baselines experience the exact same fading
@@ -99,8 +100,7 @@ impl MockFadingOracle {
                 let u: f64 = rng.gen_range(1e-6_f64..1.0_f64);
                 -u.ln()
             }
-            FadingModel::TdlC => {
-                // 4-tap 3GPP TDL-C multipath power delay profile matching sionna_bridge
+            FadingModel::FourBranch => {
                 const TAPS: [f64; 4] = [0.50, 0.28, 0.14, 0.08];
                 TAPS.iter()
                     .map(|&w| {
@@ -129,8 +129,7 @@ impl ChannelOracle for MockFadingOracle {
     }
 }
 
-/// Fixed 32-byte zero-copy shared-memory CSI slot written by NVIDIA Sionna / BorrowPHY L1
-/// and read directly by `GistUPF` without Python GIL contention or syscalls.
+/// 32-byte shared-memory slot holding the SNR of one session, written by another process.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, FromBytes, IntoBytes, Immutable, KnownLayout)]
 pub struct ShmCsiSlot {
@@ -146,12 +145,11 @@ impl ShmCsiSlot {
     pub const SIZE: usize = core::mem::size_of::<Self>();
 }
 
-/// Zero-copy memory-mapped shared-memory CSI oracle (`ShmChannelOracle`).
+/// Reads [`ShmCsiSlot`] records from a memory-mapped file, indexed by `session_id % num_slots`.
+/// A slot that holds another session is ignored and the fallback SNR is used.
 ///
-/// Maps a flat array of `ShmCsiSlot` entries indexed by `session_id % num_slots`.
-/// Allows an external Python NVIDIA Sionna or Rust `BorrowPHY` L1 PHY process to update
-/// per-session wireless CSI at 6G slot cadence (250–500 µs) while `GistUPF` reads live
-/// SNR in < 50 ns with zero GIL lock and zero heap allocations.
+/// Limitation: there is no sequence lock, so a read that overlaps a write can mix old and new
+/// fields. Use it for demos only.
 pub struct ShmChannelOracle {
     mmap: Mmap,
     num_slots: usize,
@@ -216,7 +214,7 @@ impl ChannelOracle for ShmChannelOracle {
         let idx = (session_id as usize) % self.num_slots;
         let offset = idx * ShmCsiSlot::SIZE;
         if let Ok((slot, _)) = ShmCsiSlot::read_from_prefix(&self.mmap[offset..]) {
-            if slot.generation > 0 {
+            if slot.generation > 0 && slot.session_id == session_id {
                 let cap = if slot.slot_capacity_bytes > 0 {
                     slot.slot_capacity_bytes as usize
                 } else {
@@ -238,18 +236,18 @@ impl ChannelOracle for ShmChannelOracle {
     }
 }
 
-/// Optional PyO3-backed NVIDIA Sionna channel oracle (`--features sionna-pyo3`).
-/// Calls `sionna_bridge.channel_sim.get_channel_snr` in an embedded Python interpreter.
-#[cfg(feature = "sionna-pyo3")]
-pub struct PyO3SionnaOracle {
+/// SNR source that calls `sionna_bridge.fading.get_channel_snr` in an embedded Python
+/// interpreter (`--features python-oracle`). That function is a scalar model and uses no Sionna.
+#[cfg(feature = "python-oracle")]
+pub struct PythonOracle {
     pub base_snr_db: f32,
     pub channel_model: String,
     pub seed: u64,
     pub ref_slot_bytes: usize,
 }
 
-#[cfg(feature = "sionna-pyo3")]
-impl PyO3SionnaOracle {
+#[cfg(feature = "python-oracle")]
+impl PythonOracle {
     pub fn new(base_snr_db: f32, channel_model: impl Into<String>, seed: u64) -> Self {
         Self {
             base_snr_db,
@@ -260,13 +258,13 @@ impl PyO3SionnaOracle {
     }
 }
 
-#[cfg(feature = "sionna-pyo3")]
-impl ChannelOracle for PyO3SionnaOracle {
+#[cfg(feature = "python-oracle")]
+impl ChannelOracle for PythonOracle {
     fn query_link(&self, session_id: u64, seq_num: u32) -> ChannelState {
         use pyo3::prelude::*;
 
         let snr_db = Python::attach(|py| -> PyResult<f32> {
-            let module = py.import("sionna_bridge.channel_sim")?;
+            let module = py.import("sionna_bridge.fading")?;
             let val: f32 = module
                 .getattr("get_channel_snr")?
                 .call1((

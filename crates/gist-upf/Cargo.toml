@@ -3,11 +3,11 @@ name = "gist-upf"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Lock-free async Rust Semantic 6G User Plane Function (UPF) and edge router"
+description = "Prototype UDP router that prunes split-AI tensors, with GTP-U framing"
 
 [features]
 default = []
-sionna-pyo3 = ["dep:pyo3"]
+python-oracle = ["dep:pyo3"]
 
 [dependencies]
 bytes.workspace = true

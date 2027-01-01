@@ -62,6 +62,17 @@ def test_1b_uncoded_qpsk_bit_errors_match_theory():
         assert abs(measured - theory) < 5 * sigma
 
 
+def test_1c_slots_fade_independently_around_unit_power(tdl):
+    """Catches per-slot power normalisation, which hid deep fades in the v2.0.1 link."""
+    L._phy.config.seed = 4
+    with torch.no_grad():
+        x = tdl._tx(torch.zeros(400, 1, tdl.tb_size))
+        _, h = tdl._fading(x, torch.tensor(1e-3))
+    power = (h.abs() ** 2).flatten(1).mean(dim=1)
+    assert 0.9 < float(power.mean()) < 1.1
+    assert float((10 * torch.log10(power)).std()) > 1.5
+
+
 def test_2_first_try_block_errors_match_calibration(tdl):
     """About 10% at the calibrated SNR, on channel draws the calibration never saw."""
     res = tdl.send_blocks(bits(tdl, 300), threshold(MCS), 11, max_tx=1)

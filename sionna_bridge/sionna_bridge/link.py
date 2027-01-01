@@ -118,8 +118,10 @@ class PuschLink:
                 min_speed=speed_mps,
                 max_speed=speed_mps,
             )
+            # TDL has unit power on average. `normalize_channel=True` would rescale every slot to
+            # the same power and so remove the deep fades that retries exist for.
             self._fading = _phy.channel.OFDMChannel(
-                tdl, grid, normalize_channel=True, return_channel=True
+                tdl, grid, normalize_channel=False, return_channel=True
             )
         else:
             self._awgn = _phy.channel.AWGN()

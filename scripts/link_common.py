@@ -28,7 +28,7 @@ def git(*args: str) -> str:
     ).stdout
 
 
-def run_info() -> dict:
+def run_info(device: str = "cpu") -> dict:
     """Environment record. `uncommitted` lists files that differ from the commit."""
     import sionna
     import torch
@@ -40,7 +40,7 @@ def run_info() -> dict:
         "sionna": sionna.__version__,
         "torch": torch.__version__,
         "python": platform.python_version(),
-        "device": "cpu",
+        "device": device,
         "processor": platform.processor(),
     }
 

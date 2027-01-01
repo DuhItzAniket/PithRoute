@@ -203,6 +203,15 @@ class PuschLink:
         )
 
 
+def check_not_saturated(ok: np.ndarray, transmissions: np.ndarray, max_tx: int) -> None:
+    """Stop if no block was delivered or every block used every retry: the link is broken or
+    the operating point is useless, and accuracy measured over it would mean nothing."""
+    if max_tx > 1 and (np.asarray(transmissions) >= max_tx).all():
+        raise RuntimeError("every block hit the retry limit")
+    if not np.asarray(ok).any():
+        raise RuntimeError("no block was delivered")
+
+
 @dataclass
 class TensorOutcome:
     """What the receiver knows after one tensor: data, and which bytes are valid."""

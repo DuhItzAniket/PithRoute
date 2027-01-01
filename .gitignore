@@ -15,7 +15,10 @@ build/
 
 # Experiment outputs & local artifacts
 *.csv
-!docs/data/*.csv
+!docs/data/withdrawn_v2.0.1/*.csv
+/data/
+*.pt
+*.npz
 *.engine
 *.onnx
 .DS_Store

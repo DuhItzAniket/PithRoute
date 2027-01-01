@@ -109,7 +109,7 @@ cargo bench -p pare-upf --bench pruning_bench   # pruning and packing speed
 pip install ./crates/pare-py                    # optional Python binding
 ```
 
-The link tests run on real Sionna, on the CPU. The CI workflow is set up to do the same and to fail if Sionna is missing, but **this version of the workflow has not run on GitHub yet**.
+The link tests run on real Sionna, on the CPU. GitHub CI does the same and fails if Sionna is missing.
 
 ## What is in the repository
 

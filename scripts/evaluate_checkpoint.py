@@ -12,12 +12,13 @@ undetected error occurs) and a failed block becomes erasures, whatever it carrie
 from __future__ import annotations
 
 import argparse
+import hashlib
 from pathlib import Path
 
 import numpy as np
 import torch
 
-from link_common import run_info, wilson, write_json
+from link_common import public, run_info, wilson, write_json
 
 from sionna_bridge.link import (
     MAX_TX,
@@ -168,8 +169,10 @@ def main() -> None:
                         slots_used=int(used[:, :n].sum()),
                     )
 
-    plain = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
-    weights = "random (pipeline test only, accuracy is meaningless)" if args.random_weights else "checkpoint"
+    plain = {k: public(v) for k, v in vars(args).items()}
+    weights = "random (pipeline test only, accuracy is meaningless)"
+    if args.checkpoint:
+        weights = "sha256 " + hashlib.sha256(args.checkpoint.read_bytes()).hexdigest()
     write_json(
         args.out,
         {

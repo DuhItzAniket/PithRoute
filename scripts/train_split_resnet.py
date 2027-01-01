@@ -15,7 +15,7 @@ import torchvision
 import torchvision.transforms as T
 from torch.utils.data import DataLoader
 
-from link_common import run_info, write_json
+from link_common import public, run_info, write_json
 
 from sionna_bridge.split_resnet import SplitResNet18
 
@@ -57,7 +57,7 @@ def main() -> None:
         print(log[-1], flush=True)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     torch.save(model.state_dict(), args.out)
-    plain = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
+    plain = {k: public(v) for k, v in vars(args).items()}
     write_json(
         args.out.with_suffix(".json"),
         {"args": plain, "info": run_info(device.type), "records": log},

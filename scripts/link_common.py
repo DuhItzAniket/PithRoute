@@ -28,13 +28,21 @@ def git(*args: str) -> str:
     ).stdout
 
 
+def public(value):
+    """Absolute paths shrink to their last part, so logs do not reveal local folders."""
+    if isinstance(value, (str, Path)):
+        path = Path(value)
+        return path.name if path.is_absolute() else str(value).replace("\\", "/")
+    return value
+
+
 def run_info(device: str = "cpu") -> dict:
     """Environment record. `uncommitted` lists files that differ from the commit."""
     import sionna
     import torch
 
     return {
-        "command": " ".join(["python", *[a.replace("\\", "/") for a in sys.argv]]),
+        "command": " ".join(["python", *map(public, sys.argv)]),
         "commit": git("rev-parse", "HEAD").strip(),
         "uncommitted": git("status", "--porcelain").splitlines(),
         "sionna": sionna.__version__,

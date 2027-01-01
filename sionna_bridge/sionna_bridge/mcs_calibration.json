@@ -1,0 +1,213 @@
+{
+ "args": {
+  "mcs": [
+   3,
+   6,
+   9,
+   12,
+   15,
+   18
+  ],
+  "blocks": 600,
+  "jobs": 2,
+  "threads": 3
+ },
+ "info": {
+  "command": "python scripts/calibrate_mcs.py --jobs 2 --threads 3",
+  "commit": "92d2d2ad4adb890419ef2015be3767eb49233f3c",
+  "uncommitted": [],
+  "sionna": "2.2.1",
+  "torch": "2.16.0+cpu",
+  "python": "3.11.9",
+  "device": "cpu",
+  "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "commit_note": "Ran from 1832af1c914d4a276574f22153e9a1ff09181244, a local commit with identical files. Only its message was rewritten afterwards."
+ },
+ "link": "PUSCH, TS 38.214 Table 5.1.3.1-1, 25 PRB, 30 kHz, 1 layer, 1 RX, TDL-C 100 ns, 15 m/s, 3.5 GHz, linear DMRS interpolation, first transmission only",
+ "thresholds": [
+  {
+   "mcs": 3,
+   "bits_per_symbol": 2,
+   "tb_size": 1800,
+   "code_blocks_per_tb": 1,
+   "snr_db_at_10pct_bler": 4.57,
+   "points": [
+    {
+     "snr_db": 4.0,
+     "blocks": 600,
+     "failed": 107,
+     "bler": 0.17833333333333334,
+     "ci95": [
+      0.14978,
+      0.21098
+     ]
+    },
+    {
+     "snr_db": 5.0,
+     "blocks": 600,
+     "failed": 39,
+     "bler": 0.065,
+     "ci95": [
+      0.04791,
+      0.08762
+     ]
+    }
+   ]
+  },
+  {
+   "mcs": 6,
+   "bits_per_symbol": 2,
+   "tb_size": 3240,
+   "code_blocks_per_tb": 1,
+   "snr_db_at_10pct_bler": 8.1,
+   "points": [
+    {
+     "snr_db": 8.0,
+     "blocks": 600,
+     "failed": 64,
+     "bler": 0.10666666666666667,
+     "ci95": [
+      0.08442,
+      0.13392
+     ]
+    },
+    {
+     "snr_db": 9.0,
+     "blocks": 600,
+     "failed": 34,
+     "bler": 0.056666666666666664,
+     "ci95": [
+      0.04083,
+      0.07814
+     ]
+    }
+   ]
+  },
+  {
+   "mcs": 9,
+   "bits_per_symbol": 2,
+   "tb_size": 4736,
+   "code_blocks_per_tb": 1,
+   "snr_db_at_10pct_bler": 12.31,
+   "points": [
+    {
+     "snr_db": 11.5,
+     "blocks": 600,
+     "failed": 87,
+     "bler": 0.145,
+     "ci95": [
+      0.11908,
+      0.17543
+     ]
+    },
+    {
+     "snr_db": 12.5,
+     "blocks": 600,
+     "failed": 55,
+     "bler": 0.09166666666666666,
+     "ci95": [
+      0.0711,
+      0.11743
+     ]
+    }
+   ]
+  },
+  {
+   "mcs": 12,
+   "bits_per_symbol": 4,
+   "tb_size": 6016,
+   "code_blocks_per_tb": 1,
+   "snr_db_at_10pct_bler": 12.51,
+   "points": [
+    {
+     "snr_db": 12.0,
+     "blocks": 600,
+     "failed": 71,
+     "bler": 0.11833333333333333,
+     "ci95": [
+      0.09488,
+      0.14664
+     ]
+    },
+    {
+     "snr_db": 13.0,
+     "blocks": 600,
+     "failed": 51,
+     "bler": 0.085,
+     "ci95": [
+      0.06524,
+      0.11004
+     ]
+    }
+   ]
+  },
+  {
+   "mcs": 15,
+   "bits_per_symbol": 4,
+   "tb_size": 8712,
+   "code_blocks_per_tb": 2,
+   "snr_db_at_10pct_bler": 17.05,
+   "points": [
+    {
+     "snr_db": 15.5,
+     "blocks": 600,
+     "failed": 101,
+     "bler": 0.16833333333333333,
+     "ci95": [
+      0.14053,
+      0.20036
+     ]
+    },
+    {
+     "snr_db": 16.5,
+     "blocks": 600,
+     "failed": 79,
+     "bler": 0.13166666666666665,
+     "ci95": [
+      0.10694,
+      0.16108
+     ]
+    },
+    {
+     "snr_db": 17.5,
+     "blocks": 600,
+     "failed": 48,
+     "bler": 0.08,
+     "ci95": [
+      0.06087,
+      0.10448
+     ]
+    }
+   ]
+  },
+  {
+   "mcs": 18,
+   "bits_per_symbol": 6,
+   "tb_size": 9736,
+   "code_blocks_per_tb": 2,
+   "snr_db_at_10pct_bler": 18.02,
+   "points": [
+    {
+     "snr_db": 17.5,
+     "blocks": 600,
+     "failed": 73,
+     "bler": 0.12166666666666667,
+     "ci95": [
+      0.09789,
+      0.15026
+     ]
+    },
+    {
+     "snr_db": 18.5,
+     "blocks": 600,
+     "failed": 50,
+     "bler": 0.08333333333333333,
+     "ci95": [
+      0.06378,
+      0.10819
+     ]
+    }
+   ]
+  }
+ ]
+}
